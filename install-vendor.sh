@@ -17,20 +17,26 @@ if ! python3 -m pip --version >/dev/null 2>&1 && ! command -v pip3 >/dev/null 2>
   exit 1
 fi
 
-mkdir -p "${VENDOR}"
+PYVER="$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')"
+STAGE="$(mktemp -d "${ROOT}/.vendor-new.XXXXXX")"
+trap 'rm -rf "${STAGE}"' EXIT
 
-echo "==> Installing Python packages into ${VENDOR}"
+echo "==> Building ./vendor for Python ${PYVER}"
 echo "    requirements: ${REQ}"
 echo
 
-# Prefer python3 -m pip; stream output live (no quiet flags)
+# Clean install into a staging folder, then swap: no stale files from an
+# older build or another Python version are left behind.
 if python3 -m pip --version >/dev/null 2>&1; then
-  python3 -m pip install --upgrade --disable-pip-version-check \
-    -r "${REQ}" -t "${VENDOR}"
+  python3 -m pip install --disable-pip-version-check -r "${REQ}" -t "${STAGE}"
 else
-  pip3 install --upgrade --disable-pip-version-check \
-    -r "${REQ}" -t "${VENDOR}"
+  pip3 install --disable-pip-version-check -r "${REQ}" -t "${STAGE}"
 fi
+echo "${PYVER}" > "${STAGE}/.python-version"
+
+rm -rf "${VENDOR}"
+mv "${STAGE}" "${VENDOR}"
+trap - EXIT
 
 echo
-echo "==> Done. Dependencies installed into ${VENDOR}"
+echo "==> Done. vendor/ built for Python ${PYVER}"

@@ -41,12 +41,9 @@ class KeepassExtension(BaseExtension):
     def is_available(self) -> bool:
         if shutil.which("keepassxc-cli"):
             return True
-        try:
-            import pykeepass  # noqa: F401
+        from sshjumper_cli import deps
 
-            return True
-        except ImportError:
-            return False
+        return deps.require("KeePass", "pykeepass")
 
     def pre_connect(self, ctx: ExtensionContext) -> None:
         if ctx.dry_run:

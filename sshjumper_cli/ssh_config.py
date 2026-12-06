@@ -12,8 +12,9 @@ import os
 import re
 import shlex
 import stat
+import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from sshjumper_cli.config import Hop, PortForward, ServerConfig
@@ -224,6 +225,9 @@ class GeneratedSSHConfig:
     path: Path
     final_alias: str
     content: str
+    # ssh_options this machine's OpenSSH rejects: (name, reason). Reported by
+    # sshjumper before connecting, so the error names the option, not this file.
+    rejected_options: list[tuple[str, str]] = field(default_factory=list)
 
     def cleanup(self) -> None:
         try:
@@ -232,8 +236,55 @@ class GeneratedSSHConfig:
             pass
 
 
+_OPTION_CHECKS: dict[tuple[str, str], str | None] = {}
+
+
+def ssh_option_problem(name: str, value: str) -> str | None:
+    """Why this machine's ssh rejects ``Name value``, or None when it accepts it.
+
+    Checked with ``ssh -G`` (prints the resolved config, never connects), so an
+    option from a newer OpenSSH, or a misspelt one, is reported in plain words
+    before connecting instead of ssh stopping on the generated config.
+    """
+    key = (name, value)
+    if key not in _OPTION_CHECKS:
+        try:
+            done = subprocess.run(
+                ["ssh", "-G", "-F", "/dev/null", "-o", f"{name}={value}", "sshjumper-check"],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            _OPTION_CHECKS[key] = None  # cannot check: let ssh decide
+        else:
+            if done.returncode == 0:
+                _OPTION_CHECKS[key] = None
+            else:
+                text = done.stderr.lower()
+                if "bad configuration option" in text:
+                    reason = "not supported by this OpenSSH"
+                elif "unsupported option" in text or "invalid" in text or "bad" in text:
+                    reason = f"value {value!r} not accepted by this OpenSSH"
+                else:
+                    reason = "rejected by this OpenSSH"
+                _OPTION_CHECKS[key] = reason
+    return _OPTION_CHECKS[key]
+
+
+def _check_options(options: dict[str, str], rejected: list[tuple[str, str]]) -> dict[str, str]:
+    """Note options the local ssh rejects; the options are kept as written."""
+    for name, value in options.items():
+        problem = ssh_option_problem(name, value)
+        if problem and (name, problem) not in rejected:
+            rejected.append((name, problem))
+    return options
+
+
 def _hop_block(
-    alias: str, hop: Hop, proxy_jump: str | None, keep_alive: int = 0
+    alias: str,
+    hop: Hop,
+    proxy_jump: str | None,
+    keep_alive: int = 0,
+    ssh_options: dict[str, str] | None = None,
 ) -> list[str]:
     lines = [f"Host {alias}", f"    HostName {hop.host}"]
     if hop.user:
@@ -245,7 +296,8 @@ def _hop_block(
     if proxy_jump:
         lines.append(f"    ProxyJump {proxy_jump}")
     # Before keep_alive: within a block the first value wins, so these override.
-    lines.extend(f"    {name} {value}" for name, value in hop.ssh_options.items())
+    options = hop.ssh_options if ssh_options is None else ssh_options
+    lines.extend(f"    {name} {value}" for name, value in options.items())
     if keep_alive:
         # Per hop, so the ProxyJump links to jump servers are kept alive too.
         lines.append(f"    ServerAliveInterval {keep_alive}")
@@ -257,28 +309,34 @@ def _hop_block(
 def generate_ssh_config(server: ServerConfig) -> GeneratedSSHConfig:
     blocks: list[str] = []
     aliases: list[str] = []
+    rejected: list[tuple[str, str]] = []
 
     for index, hop in enumerate(server.hops):
         alias = hop_alias(server.name, hop)
         aliases.append(alias)
         proxy = aliases[index - 1] if index > 0 else None
-        blocks.extend(_hop_block(alias, hop, proxy, server.keep_alive))
+        hop_options = _check_options(hop.ssh_options, rejected)
+        blocks.extend(_hop_block(alias, hop, proxy, server.keep_alive, hop_options))
         blocks.append("")
 
     # ssh_options: per-hop ones sit in that hop's block, which comes first, so
     # they win over the server / _global ones in Host * (first match wins).
-    if server.ssh_options:
+    server_options = _check_options(server.ssh_options, rejected)
+    if server_options:
         blocks.append("Host *")
-        blocks.extend(f"    {name} {value}" for name, value in server.ssh_options.items())
+        blocks.extend(f"    {name} {value}" for name, value in server_options.items())
         blocks.append("")
 
     content = "\n".join(blocks).rstrip() + "\n"
     final_alias = aliases[-1]
 
-    fd, raw_path = tempfile.mkstemp(prefix="sshjumper_", suffix=".conf")
+    # Named after the server, so an ssh message that quotes it still makes sense.
+    fd, raw_path = tempfile.mkstemp(prefix=f"sshjumper-{_sanitize_alias(server.name)}-", suffix=".conf")
     os.close(fd)
     path = Path(raw_path)
     path.write_text(content, encoding="utf-8")
     path.chmod(stat.S_IRUSR | stat.S_IWUSR)
 
-    return GeneratedSSHConfig(path=path, final_alias=final_alias, content=content)
+    return GeneratedSSHConfig(
+        path=path, final_alias=final_alias, content=content, rejected_options=rejected
+    )

@@ -77,6 +77,18 @@ def _strip_slash(path: str) -> str:
     return stripped or path  # keep "/" as is
 
 
+def _named_local_source(path: str) -> str:
+    """``.`` / ``..`` have no name: use the real folder so it lands as a subfolder (like mv)."""
+    if os.path.basename(_strip_slash(path)) in (".", ".."):
+        return os.path.abspath(path)
+    return path
+
+
+def _unnamed_remote_source(path: str) -> bool:
+    """A remote source that is a whole home / current folder has no name to land under."""
+    return _strip_slash(path) in ("", ".", "..", "~", "~/.")
+
+
 def _run(cmd: list[str], env: dict[str, str] | None, **kwargs) -> int:
     try:
         return subprocess.run(cmd, env=env, **kwargs).returncode
@@ -244,6 +256,15 @@ def run_transfer(
     verbose: bool = False,
     env: dict[str, str] | None = None,
 ) -> int:
+    if direction == "upload":
+        source = _named_local_source(source)
+    elif _unnamed_remote_source(source):
+        print(
+            f"Refusing to download {source or 'the home folder'!r} as a whole: "
+            "name the folder or file to download (e.g. ~/app)",
+            file=sys.stderr,
+        )
+        return 1
     if not _rsync_ok():
         return _run(scp_command(generated, direction, source, destination, quiet, verbose), env)
 
@@ -278,7 +299,9 @@ def run_transfer(
             dst_arg += "/"  # copy into the existing directory
 
         cmd = [
-            "rsync", "-rlptz", "--safe-links", "--protect-args", f"--partial-dir={PARTIAL_DIR}",
+            # No -p: existing folders (e.g. the remote home) keep their permissions;
+            # new files get the source mode minus umask, as with scp.
+            "rsync", "-rltz", "--safe-links", "--protect-args", f"--partial-dir={PARTIAL_DIR}",
             "-e", conn.ssh_command(),
         ]
         if quiet:

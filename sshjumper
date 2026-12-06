@@ -15,7 +15,22 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from sshjumper_cli.cli import main
+from sshjumper_cli import deps  # noqa: E402
+
+_problem = None
+if not VENDOR_DIR.is_dir():
+    _problem = "vendor/ is missing (libraries are built per machine)"
+else:
+    _problem = deps.mismatch()
+if _problem:
+    deps.warn("sshjumper libraries", _problem)
+
+try:
+    from sshjumper_cli.cli import main  # noqa: E402
+except ImportError as exc:
+    if not _problem:
+        deps.warn("sshjumper libraries", f"{type(exc).__name__}: {exc}")
+    raise SystemExit(1)
 
 if __name__ == "__main__":
     raise SystemExit(main())

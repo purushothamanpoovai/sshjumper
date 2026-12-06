@@ -7,7 +7,20 @@ under `[Unreleased]` until it gets its version.
 
 ## [Unreleased]
 
-Nothing yet.
+## [3.5.0] - 2026-12-06
+
+### Added
+- `-i` / `-ii` with `-u` / `-d` show the transfer on the connection card: source → destination, where a folder lands (inside an existing destination folder, like `mv`), and that rsync is used with scp as fallback. `-ii` also prints copy/paste rsync and scp commands with the generated config
+
+### Fixed
+- `-u .` (or `..`) into an existing folder spread the folder's contents into the destination and, through rsync `-p`, gave the destination folder itself the local folder's permissions. Uploading into the remote home this could make the home group-writable, after which sshd refuses key logins ("Permission denied (publickey)"). Now `.` / `..` are sent under their real folder name (`-u . ~` → `~/<folder>`, like `mv`), and permissions are no longer copied: existing folders keep theirs, new files get the source mode minus umask (execute bits kept), as with scp
+- `-d` of a whole remote home / current folder (`.`, `~`, empty) is refused with a hint to name the folder instead
+- An `ssh_options` entry the local OpenSSH does not support (e.g. `WarnWeakCrypto` before OpenSSH 10.1) made ssh stop with `/tmp/sshjumper_xxxx.conf: line 18: Bad configuration option`. sshjumper now checks the options with `ssh -G` before connecting and stops with a clear message naming the option, the OpenSSH version and where it is set (`-i` shows the same note); the options are still passed exactly as written. The temporary config is also named after the server (`sshjumper-<server>-….conf`)
+- `-ii` tunnel hint named the removed `-P`; it now says `-p`
+- A library that could not be imported (e.g. `vendor/` built for a different Python version) silently turned KeePass and TOTP off ("no password" / "no secret"). sshjumper now prints a warning with the reason and the fix (`./install-vendor.sh`); the launcher also warns when `vendor/` is missing or was built for another Python
+
+### Changed
+- `vendor/` is no longer kept in git: its compiled libraries only work with the Python they were built for. `./install.sh` / `./install-vendor.sh` build it per machine (clean install, records the Python version in `vendor/.python-version`). After updating, run `./install-vendor.sh` once
 
 ## [3.4.0] - 2026-11-18
 
@@ -236,7 +249,8 @@ Historical Bash implementation (`sshjumper_bkp`). Summarized newest-first.
 
 ---
 
-[Unreleased]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.4.0...HEAD
+[Unreleased]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.5.0...HEAD
+[3.5.0]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.3.2...v3.4.0
 [3.3.2]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.3.1...v3.3.2
 [3.3.1]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.3.0...v3.3.1

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import atexit
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -191,6 +192,29 @@ def _tunnel_lines(server: ServerConfig, options: RunOptions) -> dict[int, list[s
     return lines
 
 
+def _ssh_version() -> str:
+    try:
+        out = subprocess.run(["ssh", "-V"], capture_output=True, text=True, timeout=5).stderr
+    except (OSError, subprocess.TimeoutExpired):
+        return "OpenSSH"
+    return out.split(",", 1)[0].strip() or "OpenSSH"
+
+
+def _print_rejected_options(generated: GeneratedSSHConfig) -> None:
+    """Explain an ssh_options entry this machine's ssh cannot use, before connecting."""
+    version = _ssh_version()
+    for name, reason in generated.rejected_options:
+        print(
+            f"{ui.paint('✗', ui.RED, ui.BOLD)} Cannot use ssh option {ui.paint(name, ui.BOLD)}: "
+            f"{reason} ({version}).",
+            file=sys.stderr,
+        )
+    print(
+        f"  It is set under {ui.paint('ssh_options', ui.BOLD)} in your sshjconfig.yml.",
+        file=sys.stderr,
+    )
+
+
 def _print_card(server: ServerConfig, options: RunOptions, terminal: bool) -> None:
     """One compact view of everything about a connection (used by -i and -ii)."""
     tags = _server_tags(server, options, terminal)
@@ -226,10 +250,58 @@ def _print_card(server: ServerConfig, options: RunOptions, terminal: bool) -> No
         details.extend(tunnels.get(index, []))
         if is_last and options.remote_command:
             details.append(f"run     {BLUE}${RESET} {options.remote_command}")
+        if is_last and options.transfer:
+            details.extend(_transfer_lines(options.transfer))
 
         for position, detail in enumerate(details, start=1):
             corner = "└" if position == len(details) else "├"
             print(f"{DIM}{stem} {corner}{RESET} {detail}")
+
+
+def _transfer_lines(transfer: tuple[str, str, str]) -> list[str]:
+    """Card lines for -u / -d: what goes where, and how folders land."""
+    direction, source, destination = transfer
+    icon, label = ("⇡", "upload") if direction == "upload" else ("⇣", "download")
+    target = destination or "~"
+    lines = [f"{label:<8}{BLUE}{icon}{RESET} {source} {DIM}→{RESET} {target}"]
+    if direction == "upload":
+        from sshjumper_cli.transfer import _named_local_source
+
+        source = _named_local_source(source)
+    name = source.rstrip("/").rsplit("/", 1)[-1] or source
+    if target.endswith("/") or target in ("~", ".", ""):
+        lines.append(f"lands   {DIM}{target.rstrip('/') or '~'}/{name}{RESET}")
+    else:
+        lines.append(
+            f"lands   {DIM}{target}/{name} if {target} is a folder, else {target}{RESET}"
+        )
+    lines.append(f"via     {DIM}rsync (scp if rsync is missing on either side){RESET}")
+    return lines
+
+
+def _print_transfer_commands(
+    server: ServerConfig, generated: GeneratedSSHConfig, transfer: tuple[str, str, str]
+) -> None:
+    from sshjumper_cli.transfer import PARTIAL_DIR, local_path
+
+    direction, source, destination = transfer
+    config_file = f"~/.ssh/sshj_{server.name}.conf"
+    remote = f"{generated.final_alias}:"
+    if direction == "upload":
+        src, dst = local_path(source), remote + (destination or "")
+    else:
+        src, dst = remote + source, local_path(destination)
+    print()
+    print(f"{DIM}──{RESET} {BOLD}File transfer{RESET} {DIM}(copy/paste) ────────────────────{RESET}")
+    print(f"(umask 077; cat > {config_file}) <<'EOF'")
+    print(generated.content.rstrip())
+    print("EOF")
+    print(
+        f"rsync -rltz --safe-links --protect-args --partial-dir={PARTIAL_DIR} --info=progress2 "
+        f"-e 'ssh -F {config_file}' {shlex.quote(src)} {shlex.quote(dst)}"
+    )
+    print(f"{DIM}# or{RESET}")
+    print(f"scp -F {config_file} -r -C {shlex.quote(src)} {shlex.quote(dst)}")
 
 
 def _print_copy_paste_commands(
@@ -244,13 +316,15 @@ def _print_copy_paste_commands(
 
     if collect_port_forwards(server) and not options.port_forward:
         print()
-        print(f"{YELLOW}!{RESET} tunnels not included below · add {BOLD}-P{RESET} to include the -L flags")
+        print(f"{YELLOW}!{RESET} tunnels not included below · add {BOLD}-p{RESET} to include the -L flags")
     print()
     print(f"{DIM}──{RESET} {BOLD}Nested SSH chain{RESET} {DIM}(copy/paste) ─────────────────{RESET}")
     print(chain)
     print()
     print(f"{DIM}──{RESET} {BOLD}ProxyJump{RESET} {DIM}(copy/paste, no temp file) ──────────{RESET}")
     print(proxy)
+    if options.transfer:
+        _print_transfer_commands(server, generated, options.transfer)
 
 
 def _register_cleanup(generated: GeneratedSSHConfig):
@@ -276,12 +350,20 @@ def run_connection(server: ServerConfig, options: RunOptions) -> int:
     if not dry_run:
         _print_title(server)
         _print_route(server, options)
+        if generated.rejected_options:
+            ui.end_line()
+            _print_rejected_options(generated)
+            generated.cleanup()
+            return 1
     ext_ctx = run_pre_connect(server, dry_run=dry_run)
     if "SSH_ASKPASS" not in ext_ctx.ssh_env:
         ui.end_line()
 
     if dry_run:
         _print_card(server, options, terminal)
+        if generated.rejected_options:
+            print(flush=True)
+            _print_rejected_options(generated)
         if options.info_detail:
             _print_copy_paste_commands(server, generated, options, terminal)
         generated.cleanup()

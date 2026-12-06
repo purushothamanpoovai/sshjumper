@@ -58,6 +58,8 @@ sshjumper server_name  # same without alias
 
 ### Manual / vendor-only
 
+`vendor/` is not in git: it holds compiled libraries for the local Python, so each machine builds its own. Run this after cloning, after `git pull` on an older checkout, and after a Python upgrade (sshjumper warns when `vendor/` is missing or was built for another Python):
+
 ```bash
 ./install-vendor.sh
 chmod +x sshjumper
@@ -371,7 +373,7 @@ sshjumper_cli/         # Python package
   extensions/          # plugin framework + builtin extensions
     builtin/           # passwords, clipboard, keepass, otp, terminal_title
 configs/               # example configuration
-vendor/                # vendored Python deps
+vendor/                # Python deps, built per machine (not in git)
 ```
 
 ## Extensions

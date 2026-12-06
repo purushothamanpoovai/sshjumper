@@ -58,13 +58,18 @@ def _openssh_supports_force() -> bool:
     return bool(match) and (int(match.group(1)), int(match.group(2))) >= (8, 4)
 
 
+class _MissingLibrary(ValueError):
+    """Already reported by deps.require."""
+
+
 def _keepass_totp(title: str, ctx: ExtensionContext) -> str:
     from sshjumper_cli.extensions.builtin.keepass import _KP_CACHE, KeepassExtension
 
-    try:
-        from pykeepass import PyKeePass
-    except ImportError as exc:
-        raise ValueError("pykeepass is not installed") from exc
+    from sshjumper_cli import deps
+
+    if not deps.require("TOTP from KeePass", "pykeepass"):
+        raise _MissingLibrary("pykeepass")
+    from pykeepass import PyKeePass
 
     keepass = KeepassExtension()
     db_path = keepass._database_path()
@@ -219,6 +224,9 @@ class OtpExtension(BaseExtension):
                 resolved.append((hop, _resolve_secret(hop.totp or "", ctx)))
             except (OSError, ValueError) as exc:
                 ui.mark(ui.TOTP, "warn", "no secret")
+                if not isinstance(exc, _MissingLibrary):
+                    ui.end_line()
+                    print(ui.paint(f"⚠ TOTP for {hop.host}: {exc}", ui.YELLOW), file=sys.stderr, flush=True)
         if not resolved:
             return
 

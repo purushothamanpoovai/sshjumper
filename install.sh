@@ -285,6 +285,10 @@ ssh_ok() { have_cmd ssh; }
 # PyYAML + textual already present under vendor/
 vendor_ready() {
   [[ -d "${ROOT}/vendor/textual" ]] || return 1
+  # Built for another Python (or before the marker existed): rebuild
+  local built
+  built="$(cat "${ROOT}/vendor/.python-version" 2>/dev/null)" || return 1
+  [[ "${built}" == "$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')" ]] || return 1
   [[ -d "${ROOT}/vendor/yaml" ]] && return 0
   compgen -G "${ROOT}/vendor/pyyaml"* >/dev/null
 }

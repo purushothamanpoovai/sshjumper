@@ -47,30 +47,45 @@ def keepass_database_path() -> Path | None:
 
 
 _KEEPASS_PASSWORD_VARS = ("SSHJUMPERKEEPASSPASSWORD", "SSHJUMBERKEEPASSPASSWORD")
-_keepass_password: str | None = None
+_env_password_seen = False
+KEEPASS_MASTER_SECRET = "KEEPASS_MASTER"
 
 
 def take_secret_env() -> None:
-    """Move the KeePass master password out of ``os.environ``.
+    """Remove a KeePass master password from ``os.environ``.
 
-    Everything sshjumper starts (ssh, rsync, scp, localcommand, the editor,
-    clipboard tools) inherits ``os.environ``; none of them needs the master
-    password, so it is kept only inside this process.
+    Plaintext secrets in the environment are no longer accepted (see
+    ``keepass_password``), but the value is still removed at once so that
+    nothing sshjumper starts (ssh, rsync, scp, localcommand, the editor,
+    clipboard tools) inherits it.
     """
-    global _keepass_password
+    global _env_password_seen
     for var in _KEEPASS_PASSWORD_VARS:
-        value = os.environ.pop(var, None)
-        if value and _keepass_password is None:
-            _keepass_password = value
+        if os.environ.pop(var, None):
+            _env_password_seen = True
 
 
 def keepass_password() -> str | None:
-    """KeePass master password: passwords.yml, then the environment variable."""
-    from_file = _password_file_value("keepass", "master_password")
-    if from_file:
-        return from_file
+    """KeePass master password from the encrypted secret store.
+
+    passwords.yml ``keepass: master_password: $$NAME$$`` names the secret;
+    without it the secret ``KEEPASS_MASTER`` is used when stored. None means
+    "not stored": the caller prompts.
+    """
+    from sshjumper_cli import vault
+
     take_secret_env()  # also covers callers that skip cli.main
-    return _keepass_password or None
+    if _env_password_seen:
+        raise vault.VaultError(
+            "SSHJUMPERKEEPASSPASSWORD is set: plaintext secrets in the environment are not "
+            f"allowed. Remove it and run: sshjumper secret add {KEEPASS_MASTER_SECRET}"
+        )
+    configured = _password_file_value("keepass", "master_password")
+    if configured:
+        return vault.resolve(configured, f"{default_password_path()}: keepass.master_password")
+    if KEEPASS_MASTER_SECRET in vault.names():
+        return vault.get(KEEPASS_MASTER_SECRET)
+    return None
 
 
 def _password_file_value(section: str, key: str) -> str | None:
@@ -114,7 +129,9 @@ def _permission_problem(path: Path, forbidden: int) -> str | None:
 
 def insecure_files(config_path: Path | None = None) -> list[str]:
     """Problems with sshjumper's own folder and files (config, extensions, passwords)."""
-    paths = [sshjumper_dir(), default_config_path(), extensions_state_path(), default_password_path()]
+    from sshjumper_cli.vault import vault_path
+
+    paths = [sshjumper_dir(), default_config_path(), extensions_state_path(), default_password_path(), vault_path()]
     if config_path is not None:
         paths.append(config_path)
     problems: list[str] = []

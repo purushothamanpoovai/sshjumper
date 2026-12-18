@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 
 from sshjumper_cli import ui
@@ -75,8 +76,10 @@ def copy_otp(server: ServerConfig) -> int:
         return 1
     try:
         spec = _resolve_secret(hop.totp or "", ExtensionContext(server=server))
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
         ui.mark(ui.TOTP, "fail", "no secret")
+        ui.end_line()
+        print(ui.paint(f"✗ {exc}", ui.RED), file=sys.stderr)
         return 1
     if spec.remaining() < MIN_OTP_SECONDS:
         ui.segment("wait", f"waiting {int(spec.remaining()) + 1}s")

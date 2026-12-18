@@ -67,6 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  %(prog)s web01 -d /var/log/app ./logs download\n"
             "  %(prog)s -l | -g | -e                 list servers / picker / edit config\n"
             "  %(prog)s ext list                     manage extensions\n"
+            "  %(prog)s secret add APP_PASSWORD           store a secret, use it as $$APP_PASSWORD$$\n"
             "\n"
             "Options are read before and right after SERVER; the first other word\n"
             "starts the remote command (web01 -p ls -p runs 'ls -p' with tunnels on)."
@@ -357,6 +358,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     # Extension manager: sshjumper ext list|enable|disable|path
+    # Secret store: sshjumper secret add|list|remove|import
+    if argv and argv[0] == "secret":
+        from sshjumper_cli.secret_cmd import cmd_secret
+
+        return cmd_secret(argv[1:])
+
     if argv and argv[0] == "ext":
         from sshjumper_cli.extensions.cli import cmd_ext
 

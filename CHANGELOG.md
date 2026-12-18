@@ -7,6 +7,18 @@ under `[Unreleased]` until it gets its version.
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-18
+
+### Added
+- Encrypted secret store: `sshjumper secret add|list|remove|import`. Secrets are kept in `~/.ssh/sshjumper/secrets.vault` (AES-256-GCM); the key is held by the desktop keyring when one is running, otherwise in a private key file bound to this machine's id, so a copied vault cannot be opened elsewhere
+- `$$NAME$$` references to stored secrets in `password`, `totp` and the KeePass `master_password`. The KeePass master password is read from the secret `KEEPASS_MASTER` by default
+- `sshjumper secret import` moves the plaintext KeePass master password from `passwords.yml` / `extensions.yml` into the store and lists plaintext values left in `sshjconfig.yml`
+
+### Changed
+- **Breaking:** plaintext secrets are refused: `password:` values, inline / `env:` / `file:` TOTP secrets, `master_password` in `passwords.yml`, `password` in `extensions.yml` and the `SSHJUMPERKEEPASSPASSWORD` variable. Each stops with a hint to store the value with `sshjumper secret add`. TOTP from KeePass (`keepass:<entry>`) is unchanged. Upgrade: run `sshjumper secret import` once
+- README: badges, feature list and screenshots (`docs/screenshots/`, rendered from the example config)
+- Server passwords are copied to the clipboard only; the passwords extension shows which secret a server uses, never its value (it used to print the value in hidden colours, which stayed in the scrollback)
+
 ## [3.5.0] - 2026-12-06
 
 ### Added
@@ -249,7 +261,8 @@ Historical Bash implementation (`sshjumper_bkp`). Summarized newest-first.
 
 ---
 
-[Unreleased]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.5.0...HEAD
+[Unreleased]: https://github.com/purushothamanpoovai/sshjumper/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.5.0...v4.0.0
 [3.5.0]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.3.2...v3.4.0
 [3.3.2]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.3.1...v3.3.2

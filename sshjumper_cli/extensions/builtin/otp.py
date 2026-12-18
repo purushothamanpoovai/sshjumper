@@ -26,7 +26,6 @@ import shlex
 import shutil
 import socket
 import socketserver
-import stat
 import struct
 import subprocess
 import sys
@@ -114,22 +113,15 @@ def _keepass_totp(title: str, ctx: ExtensionContext) -> str:
 
 
 def _resolve_secret(source: str, ctx: ExtensionContext) -> TotpSpec:
+    """TOTP secret from KeePass or the encrypted secret store (never plaintext)."""
+    from sshjumper_cli import vault
+
     if source.startswith("keepass:"):
         return parse_totp(_keepass_totp(source.split(":", 1)[1].strip(), ctx))
-    if source == "keepass":
-        raise ValueError("use totp: keepass:<entry title>")
-    if source.startswith("env:"):
-        value = os.environ.get(source[4:].strip())
-        if not value:
-            raise ValueError(f"environment variable {source[4:]} is not set")
-        return parse_totp(value)
-    if source.startswith("file:"):
-        path = Path(source[5:].strip()).expanduser()
-        mode = path.stat().st_mode
-        if mode & (stat.S_IRWXG | stat.S_IRWXO):
-            raise ValueError(f"{path} must not be readable by others (chmod 600)")
-        return parse_totp(path.read_text().strip())
-    return parse_totp(source)
+    secret = vault.resolve(source, "totp")
+    if not secret:
+        raise ValueError("no TOTP secret")
+    return parse_totp(secret)
 
 
 class _TotpBroker:

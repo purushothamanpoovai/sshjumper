@@ -149,13 +149,19 @@ class KeepassExtension(BaseExtension):
         return None
 
     def _unlock_password(self) -> str | None:
-        env = keepass_password()
-        if env is not None:
-            return env
-        cfg = load_extension_config(self.name)
-        file_pw = cfg.get("password")
-        if isinstance(file_pw, str) and file_pw:
-            return file_pw
+        from sshjumper_cli import vault
+
+        try:
+            stored = keepass_password()
+            if stored is None:
+                file_pw = load_extension_config(self.name).get("password")
+                stored = vault.resolve(file_pw, "extensions.yml: keepass.password")
+        except vault.VaultError as exc:
+            ui.end_line()
+            print(ui.paint(f"✗ KeePass: {exc}", ui.RED, ui.BOLD), file=sys.stderr, flush=True)
+            return None
+        if stored is not None:
+            return stored
         if not sys.stdin.isatty():
             return None
         try:

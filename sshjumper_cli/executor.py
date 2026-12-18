@@ -245,7 +245,7 @@ def _print_card(server: ServerConfig, options: RunOptions, terminal: bool) -> No
         if key:
             details.append(f"key     {DIM}{_short_path(key)}{RESET}")
         if hop.totp:
-            source = hop.totp if hop.totp.startswith(("keepass", "env:", "file:")) else "secret"
+            source = hop.totp  # keepass:<entry> or $$NAME$$, never the secret itself
             details.append(f"totp    {DIM}{source}{RESET}")
         details.extend(tunnels.get(index, []))
         if is_last and options.remote_command:

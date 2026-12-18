@@ -496,12 +496,44 @@ def extract_hops(
                 key=str(key) if key else None,
                 resolved_key=resolve_key_path(str(key) if key else None, keys_dir),
                 port_forwards=parse_port_forwards(hop_data.get("port_forward"), f"{label}.port_forward"),
-                totp=str(hop_data["totp"]).strip() if hop_data.get("totp") else None,
+                totp=_totp_source(hop_data.get("totp"), f"{server_name}.{label}"),
                 ssh_options=parse_ssh_options(hop_data.get("ssh_options"), f"{label}.ssh_options"),
             )
         )
 
     return hops
+
+
+def _totp_source(value: Any, label: str) -> str | None:
+    """TOTP comes from KeePass (``keepass:<entry>``) or the secret store (``$$NAME$$``)."""
+    from sshjumper_cli.vault import reference_name
+
+    if value in (None, ""):
+        return None
+    text = str(value).strip()
+    if reference_name(text) or (text.startswith("keepass:") and text[8:].strip()):
+        return text
+    raise ValueError(
+        f"{label}.totp: plaintext TOTP secrets are not allowed; use keepass:<entry>, "
+        "or store it with 'sshjumper secret add NAME' and write $$NAME$$"
+    )
+
+
+def _password_refs(value: Any, label: str) -> Any:
+    """``password`` must be ``$$NAME$$`` (or a mapping of names to such references)."""
+    from sshjumper_cli.vault import reference_name
+
+    if value in (None, ""):
+        return None
+    items = value.items() if isinstance(value, dict) else [("password", value)]
+    for name, item in items:
+        if not reference_name(item):
+            raise ValueError(
+                f"{label}.{'password' if not isinstance(value, dict) else 'password.' + str(name)}: "
+                "plaintext passwords are not allowed; store it with "
+                "'sshjumper secret add NAME' and write $$NAME$$"
+            )
+    return value
 
 
 def load_server(config_path: Path, server_name: str) -> ServerConfig:
@@ -541,7 +573,7 @@ def load_server(config_path: Path, server_name: str) -> ServerConfig:
         localcommand=str(section["localcommand"]) if section.get("localcommand") else None,
         remotecommand=str(section["remotecommand"]) if section.get("remotecommand") else None,
         copy=str(section["copy"]) if section.get("copy") else None,
-        password=section.get("password"),
+        password=_password_refs(section.get("password"), server_name),
         port_forwards=parse_port_forwards(section.get("port_forward"), "port_forward"),
         ssh_options=ssh_options,
         raw=section,

@@ -1,8 +1,46 @@
 # SSHJumper
 
+[![Release](https://img.shields.io/github/v/tag/purushothamanpoovai/sshjumper?label=release&sort=semver)](https://github.com/purushothamanpoovai/sshjumper/tags)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.9%2B-blue)
+![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20WSL-lightgrey)
+![OpenSSH](https://img.shields.io/badge/uses-OpenSSH-orange)
+[![Security](https://img.shields.io/badge/security-policy-green)](SECURITY.md)
+
 Multi-hop SSH jumper that connects through a chain of hosts using **OpenSSH ProxyJump**. All identity keys stay on your local machine — no nested `ssh jump1 ssh jump2` commands.
 
 Re-engineered from the original Bash implementation into a lightweight Python 3 CLI.
+
+## Features
+
+- **One command per server**: `sshjumper app_server` follows the whole jump-host chain.
+- **Uses only your OpenSSH**: no SSH library of its own, no traffic inspection, no logs.
+- **KeePass integration**: copies the server's password to the clipboard (cleared after 30s).
+- **TOTP auto-fill**: verification codes are generated and typed into ssh's prompt for you.
+- **Encrypted secret store**: `sshjumper secret add NAME`, used in the config as `$$NAME$$`; plaintext secrets are refused.
+- **Fast file transfer**: `-u` / `-d` with rsync (resumable, only changed data), scp fallback.
+- **Port forwards, X11, remote commands**, extra OpenSSH options per server or hop.
+- **Server list, menu and connection card** showing the exact route.
+
+## Screenshots
+
+Output from the example config ([configs/sshjconfig.example.yml](configs/sshjconfig.example.yml)).
+
+**Server list** (`sshjumper -l`)
+
+![Server list](docs/screenshots/list.svg)
+
+**Connection card** (`sshjumper -i app_server`): every hop, key, tunnel and remote command, without connecting
+
+![Connection card](docs/screenshots/connection-card.svg)
+
+**File transfer plan** (`sshjumper app_server -i -u ./app /srv/`)
+
+![Transfer](docs/screenshots/transfer.svg)
+
+**Secret store** (`sshjumper secret add` / `list`): values are typed hidden and never shown
+
+![Secrets](docs/screenshots/secrets.svg)
 
 ## Architecture
 
@@ -275,6 +313,30 @@ Notes:
 - `sshjumper -i server` shows each configured tunnel on the hop it ends at. Add `-p` when connecting to open them.
 - `sshjumper -ii -p server` puts the `-L` flags in the copy/paste commands. Without `-p`, `-ii` warns that the tunnels are left out.
 
+## Secrets
+
+Passwords and TOTP secrets are never written in plain text. Add them with sshjumper, which keeps them encrypted for this machine only:
+
+```bash
+sshjumper secret add APP_PASSWORD      # asked twice, hidden
+sshjumper secret list             # names only
+sshjumper secret remove APP_PASSWORD
+sshjumper secret import           # move existing plaintext secrets into the store
+```
+
+Refer to a secret in `sshjconfig.yml` as `$$NAME$$`. It is looked up in memory when it is needed; the value is never shown.
+
+```yaml
+app_server:
+  password: $$APP_PASSWORD$$          # copied to the clipboard on connect
+  hop1: { host: 10.0.1.20, user: user, totp: $$GATEWAY_TOTP$$ }
+```
+
+- Names use capital letters, digits and `_`.
+- `$$NAME$$` must be the whole value of `password`, `totp` or the KeePass `master_password`; it is not substituted inside commands, where the value would show up in process lists and shell history.
+- Plaintext values in those fields stop sshjumper with a hint to store them.
+- The store is `~/.ssh/sshjumper/secrets.vault` (AES-256-GCM). Its key is kept in the desktop keyring when one is running (`secret-tool`), otherwise in `~/.local/share/sshjumper/vault.key` combined with this machine's id, so a copied vault cannot be opened on another machine. Secrets must be added again on each machine.
+
 ## TOTP auto-fill
 
 Hops whose jump server asks for a `Verification code:` can have it typed for you. Set `totp:` on the hop (or its `_hosts` template) and enable the extension once with `sshjumper ext enable otp`.
@@ -285,11 +347,11 @@ _hosts:
     host: 203.0.113.10
     user: ubuntu
     key: bastion.pem
-    totp: keepass:gateway   # TOTP stored on that KeePass entry (recommended)
-    # totp: env:GW_TOTP_SECRET     # base32 secret or otpauth:// URI in an env var
-    # totp: file:~/.ssh/sshjumper/totp/gw.key   # must be chmod 600
-    # totp: JBSWY3DPEHPK3PXP       # inline base32 (keep the config chmod 600)
+    totp: keepass:gateway   # TOTP stored on that KeePass entry
+    # totp: $$GW_TOTP$$            # or a stored secret: sshjumper secret add GW_TOTP
 ```
+
+Plaintext TOTP secrets (inline, `env:`, `file:`) are refused.
 
 How it works:
 
@@ -407,14 +469,13 @@ config:
     database: ~/keepass/passwords.kdbx
 ```
 
-Store the master password in sshjumper's private secrets file `~/.ssh/sshjumper/passwords.yml` (must be `chmod 600`), or leave it out and sshjumper asks for it when needed:
+Store the master password in the encrypted secret store, or leave it out and sshjumper asks for it when needed:
 
-```yaml
-keepass:
-  master_password: your-master-password
+```bash
+sshjumper secret add KEEPASS_MASTER
 ```
 
-`SSHJUMPERKEEPASSPASSWORD` still works but is not recommended: shell startup files such as `~/.bashrc` are often readable by other users.
+To use another secret name, point to it from `~/.ssh/sshjumper/passwords.yml` with `keepass: master_password: $$OTHER_NAME$$`. A plaintext master password (in `passwords.yml`, `extensions.yml` or `SSHJUMPERKEEPASSPASSWORD`) is refused.
 
 On connect, KeePass looks up an entry named like the server (`app_server`, …) and clipboard copies that password. Override entry name per server with `keepass_entry: Other Title` in sshjconfig.
 
@@ -436,15 +497,15 @@ is replaced by structured `hop1`, `hop2`, … sections. See `configs/sshjconfig.
 | Variable | Purpose |
 |----------|---------|
 | `SSHJUMPERCONFIGFILE` | Config file path |
-| `SSHJUMPERPASSWORDFILE` | Secrets file, default `~/.ssh/sshjumper/passwords.yml` (KeePass master password) |
+| `SSHJUMPERPASSWORDFILE` | Secret references, default `~/.ssh/sshjumper/passwords.yml` (`$$NAME$$` only, no plaintext) |
+| `SSHJUMPERVAULTFILE` | Encrypted secret store, default `~/.ssh/sshjumper/secrets.vault` |
 | `SSHJUMPERSSHKEYS` | Directory for relative key paths |
 | `SSHJUMPEREXTENSIONSFILE` | Extension ON/OFF state (default `~/.ssh/sshjumper/extensions.yml`) |
 | `SSHJUMPERKEEPASSDATABASE` | KeePass `.kdbx` path (overrides extensions.yml) |
-| `SSHJUMPERKEEPASSPASSWORD` | KeePass master password (fallback; prefer `passwords.yml`) |
 
 ## Security
 
-sshjumper refuses to run while its folder (`~/.ssh/sshjumper`, `700`) or files (`sshjconfig.yml`, `extensions.yml`, `passwords.yml`, `600`) are accessible to other users, and prints the `chmod` to fix it.
+sshjumper refuses to run while its folder (`~/.ssh/sshjumper`, `700`) or files (`sshjconfig.yml`, `extensions.yml`, `passwords.yml`, `secrets.vault`, `600`) are accessible to other users, and prints the `chmod` to fix it.
 
 sshjumper only builds and runs commands for the system OpenSSH client (`ssh`, `scp`) and `rsync`. It has no SSH or network code of its own, never reads or changes your session traffic, writes no logs, and keeps passwords and TOTP codes in memory only.
 

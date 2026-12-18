@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 
 from sshjumper_cli import ui
@@ -72,19 +73,25 @@ class ClipboardExtension(BaseExtension):
         if isinstance(pending, str) and pending:
             return pending
 
+        from sshjumper_cli import vault
+
         server = ctx.server
-        # copy: field names which password key to use, or a literal marker
+        passwords = server.password
+        ref = None
+        # copy: field names which password key to use
         if server.copy:
             key = str(server.copy).strip()
-            passwords = server.password
-            if isinstance(passwords, dict) and key in passwords:
-                value = passwords[key]
-                return str(value) if value is not None else None
-            if isinstance(passwords, str) and key in ("password", "true", "yes", "1"):
-                return passwords
-            # If copy points at keepass-style name but keepass didn't run, nothing to do
+            if isinstance(passwords, dict):
+                ref = passwords.get(key)
+            elif key in ("password", "true", "yes", "1"):
+                ref = passwords
+        elif isinstance(passwords, str):
+            ref = passwords
+        if not ref:
             return None
-
-        if isinstance(server.password, str) and server.password:
-            return server.password
-        return None
+        try:
+            return vault.resolve(ref, f"{server.name}.password")
+        except vault.VaultError as exc:
+            ui.end_line()
+            print(ui.paint(f"✗ {exc}", ui.RED, ui.BOLD), file=sys.stderr, flush=True)
+            return None

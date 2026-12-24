@@ -6,13 +6,10 @@
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20WSL-lightgrey)
 ![OpenSSH](https://img.shields.io/badge/uses-OpenSSH-orange)
 [![Security](https://img.shields.io/badge/security-policy-green)](SECURITY.md)
-[![Website](https://img.shields.io/badge/website-sshjumper-78c878)](https://purushothamanpoovai.github.io/sshjumper/)
 
 **SSHJumper** is a multi-hop SSH client for servers behind one or more **jump hosts (bastion hosts)**. One command (`sshjumper web01`) connects through the whole chain with **OpenSSH ProxyJump**: no nested `ssh jump1 ssh jump2` commands, and all private keys stay on your local machine.
 
 It also fills in **TOTP / 2FA verification codes**, copies passwords from **KeePass**, keeps secrets in an **encrypted store**, opens **SSH tunnels (port forwarding)** and transfers files with **rsync or scp** through the same chain. A lightweight Python 3 CLI for Linux, macOS and WSL.
-
-**Website:** https://purushothamanpoovai.github.io/sshjumper/
 
 ## Features
 

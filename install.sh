@@ -474,10 +474,6 @@ EOF
     sudo -u "${TARGET_USER}" cp "${tmp}" "${SSHJUMPER_RC}"
   fi
   rm -f "${tmp}"
-
-  # Keep a copy under the repo for reference / manual setups
-  mkdir -p "${ROOT}/install"
-  cp "${SSHJUMPER_RC}" "${ROOT}/install/sshjumper.rc" 2>/dev/null || true
 }
 
 ensure_bashrc_source() {

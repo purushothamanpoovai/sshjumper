@@ -60,6 +60,7 @@ terminal allocation, forwarding, and the full connection lifecycle.
 - Python 3.9+
 - OpenSSH client (`ssh`)
 - pip (for installing vendor dependencies)
+- Optional: `rsync` for faster transfers (scp is used otherwise), `keepassxc-cli` or the bundled pykeepass for KeePass, `secret-tool` to keep the vault key in the desktop keyring
 - A clipboard tool, for KeePass passwords, `password:` secrets, `-k` and `-o` (optional; without one sshjumper shows `no clipboard`):
 
 | System | Install |
@@ -76,7 +77,7 @@ terminal allocation, forwarding, and the full connection lifecycle.
 Supported: **Ubuntu/Debian**, **Fedora/RHEL/Rocky/Alma**, openSUSE, Arch.
 
 ```bash
-git clone git@github.com:purushothamanpoovai/sshjumper.git
+git clone https://github.com/purushothamanpoovai/sshjumper.git
 cd sshjumper
 ./install.sh
 source ~/.sshjumper.rc
@@ -168,7 +169,7 @@ Legacy aliases `global:` / `hosts:` are still accepted.
 |-------|-------------|
 | `description` | Shown before connecting |
 | `environment` | Optional grouping label (e.g. `test`, `demo`) for TUI |
-| `project` | Optional grouping label (e.g. `app`, `db`, `api`) for TUI |
+| `project` | Optional grouping label (e.g. `app`, `web`, `api`) for TUI |
 | `keep_alive` | seconds, e.g. `30` (`0` = off) → `ServerAliveInterval` + `ServerAliveCountMax 4` on every hop (often set once in `_global`) |
 | `terminal` | Allocate TTY (default: true) |
 | `x11` | X11 forwarding |
@@ -178,7 +179,9 @@ Legacy aliases `global:` / `hosts:` are still accepted.
 | `remotecommand` | Command run on the final host |
 | `ssh_options` | Any extra OpenSSH options as `Option: value` (see below) |
 | `port_forward` | Local port forward(s) to the final host, applied only with `--port-forward` (see [Port forwarding](#port-forwarding)) |
-| `copy`, `password`, `sudo` | Extension placeholders (phase 4) |
+| `password` | `$$NAME$$` secret copied to the clipboard on connect; or a map of named secrets (see [Secrets](#secrets)) |
+| `copy` | Which key of a `password:` map to copy |
+| `keepass_entry` | Exact KeePass entry title for this server (see [Extensions](#extensions)) |
 
 ### Hop fields
 
@@ -194,8 +197,7 @@ Legacy aliases `global:` / `hosts:` are still accepted.
 
 A hop may also be a plain string (`hop1: gateway`) meaning `use: gateway`.
 
-
-Server names `secret` and `ext` are reserved for sshjumper's own commands (`sshjumper --secret …`, `sshjumper --ext …`); a server with either name is refused with a hint to rename it.
+Any server name can be used: sshjumper's own commands are options (`--secret`, `--ext`).
 
 ## Usage
 
@@ -220,18 +222,19 @@ sshjumper server_name -d /var/log/app ./   # download a file or folder
 sshjumper server_name -p ls -p         # 1st -p is sshjumper's, 2nd -p goes to ls
 sshjumper server_name -- -cmd --flag   # after --, everything goes to the remote host
 sshjumper -p server_name               # connect + enable configured port_forward tunnels
+sshjumper server_name -M 30m           # keep the connection open 30 min and reuse it
 ```
 
 | Group | Options |
 |-------|---------|
-| Connection | `-p` `--port-forward` tunnels · `-X` `--x11` · `-T` `--no-tty` |
+| Connection | `-p` `--port-forward` tunnels · `-M` `--master` keep open ([details](#keep-the-connection-open--m)) · `-X` `--x11` · `-T` `--no-tty` |
 | Inspect (no login) | `-i` `--info` card (`-ii` adds commands) · `-l` `--list` · `-g` `--gui` picker |
 | Credentials (no login) | `-k` `--copy-password` · `-o` `--copy-otp` |
 | File transfer | `-u` `--upload LOCAL_SRC REMOTE_DST` · `-d` `--download REMOTE_SRC LOCAL_DST` |
 | Configuration | `-c` `--config FILE` · `-e` `--edit` |
 | General | `-q` `--quiet` · `-v` `--verbose` · `-V` `--version` · `-h` `--help` |
 
-Options are lowercase. The only capitals are `-X` and `-T`, which mean exactly what they mean in ssh, and `-V` (version), since `-v` is verbose. Short options combine (`-iq`).
+Options are lowercase. The only capitals are `-X`, `-T` and `-M`, which mean what they mean in ssh, and `-V` (version), since `-v` is verbose. Short options combine (`-iq`).
 
 sshjumper options go before the server name or directly after it. The first other word after the server starts the remote command and everything from there is passed through unchanged. A remote command that itself starts with `-` must come after `--`. An unknown option is an error, never a remote command.
 
@@ -292,7 +295,7 @@ sshjumper web01 -d /var/log/app ./logs     # download (folders are recursive)
 - Safe to interrupt: files are written under a temporary name and renamed when complete, so a destination file is never left half-written; partial data stays in `.rsync-partial` and is resumed on the next run. Nothing on the destination is deleted.
 - One login per transfer: the check, rsync and any scp retry share a single connection, so TOTP is entered once.
 
-
+## Port forwarding
 
 Reach a port on a remote server (for example a web app) from `localhost`, directly
 or through any number of jump hosts. This is a local forward (`ssh -L`).
@@ -411,7 +414,7 @@ Press **q** in the picker to quit entirely.
 
 ## How ProxyJump Works
 
-For a three-hop server, a temporary config like this is generated:
+For a two-hop server, a temporary config like this is generated:
 
 ```sshconfig
 Host sshj_app_server_hop1
@@ -467,7 +470,7 @@ legacy_box:
 ```text
 install.sh             # one-click installer
 install-vendor.sh      # builds vendor/ for the local Python
-install/               # shell rc templates
+install/               # shell completion and alias helpers
 sshjumper              # entry point
 sshjumper_cli/         # Python package
   vault.py             # encrypted secret store
@@ -518,12 +521,12 @@ Store the master password in the encrypted secret store, or leave it out and ssh
 sshjumper --secret add KEEPASS_MASTER
 ```
 
-To use another secret name, point to it from `~/.ssh/sshjumper/passwords.yml` with `keepass: master_password: $$OTHER_NAME$$`. A plaintext master password (in `passwords.yml`, `extensions.yml` or `SSHJUMPERKEEPASSPASSWORD`) is refused.
+To use another secret name, point to it from `~/.ssh/sshjumper/passwords.yml` with `keepass: master_password: $$OTHER_NAME$$`. A plaintext master password in `passwords.yml` or `extensions.yml` is refused.
 
 On connect, KeePass looks up an entry named like the server (`app_server`, …) and copies that password to the clipboard. An exact title (or last path part) wins. A partial match is used only when it is the only one: if several entries match, nothing is copied and sshjumper warns:
 
 ```text
-⚠ KeePass: 2 entries match 'db'; none copied. Set keepass_entry: <exact title> on the server.
+⚠ KeePass: 2 entries match 'app'; none copied. Set keepass_entry: <exact title> on the server.
 ```
 
 Set the entry per server in `sshjconfig.yml` to pick it exactly:

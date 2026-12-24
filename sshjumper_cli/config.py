@@ -38,7 +38,7 @@ def _not_found_message(name: str, data: dict[str, Any]) -> str:
     similar += difflib.get_close_matches(name, names, n=3, cutoff=0.6)
     similar = list(dict.fromkeys(similar))[:5]
     message = f"Server not found: {name}"
-    if name in ("secret", "ext"):  # the commands are options since 4.0.3
+    if name in ("secret", "ext"):  # the commands are options since 4.1.0
         return message + f". To manage {'secrets' if name == 'secret' else 'extensions'} use: sshjumper --{name} ..."
     if similar:
         message += f". Did you mean: {', '.join(similar)}?"

@@ -30,3 +30,6 @@ passwords.yml
 # Built per machine by ./install-vendor.sh (compiled for the local Python)
 vendor/
 .vendor-new.*/
+
+# generated per machine by install.sh (~/.sshjumper.rc)
+install/sshjumper.rc

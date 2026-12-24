@@ -42,7 +42,7 @@ app_server:
   environment: test
   project: app
   remotecommand: sudo su -
-  # password: $$APP_PASSWORD$$   # stored with: sshjumper secret add APP_PASSWORD
+  # password: $$APP_PASSWORD$$   # stored with: sshjumper --secret add APP_PASSWORD
   # Local port forwards, used only with: sshjumper -p app_server
   port_forward: 8080:80     # localhost:8080 -> final host (10.0.1.20):80
 

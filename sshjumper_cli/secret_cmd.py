@@ -1,4 +1,4 @@
-"""``sshjumper secret add|list|remove|import``: manage the encrypted secret store."""
+"""``sshjumper --secret add|list|remove|import``: manage the encrypted secret store."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ from sshjumper_cli.paths import (
     extensions_state_path,
 )
 
-USAGE = """usage: sshjumper secret add NAME       store a secret (typed hidden)
-       sshjumper secret list           show stored secret names (never values)
-       sshjumper secret remove NAME    delete a secret
-       sshjumper secret import         move plaintext secrets into the store
+USAGE = """usage: sshjumper --secret add NAME       store a secret (typed hidden)
+       sshjumper --secret list           show stored secret names (never values)
+       sshjumper --secret remove NAME    delete a secret
+       sshjumper --secret import         move plaintext secrets into the store
 
 Use a stored secret in sshjconfig.yml as $$NAME$$, e.g.
   password: $$APP_PASSWORD$$
@@ -44,6 +44,7 @@ def _ask(name: str) -> str | None:
         value = getpass.getpass(f"Value for {name}: ")
     except (EOFError, KeyboardInterrupt):
         print(file=sys.stderr)
+        _error("cancelled, nothing stored")
         return None
     if not value:
         _error("empty value, nothing stored")
@@ -58,9 +59,9 @@ def _add(name: str) -> int:
             answer = input(f"{name} is already stored. Replace it? [y/N] ")
         except (EOFError, KeyboardInterrupt):
             print()
-            return 1
+            answer = ""
         if answer.strip().lower() not in ("y", "yes"):
-            return 1
+            return _error(f"{name} kept unchanged")
     value = _ask(name)
     if value is None:
         return 1
@@ -73,7 +74,7 @@ def _add(name: str) -> int:
 def _list() -> int:
     names = vault.names()
     if not names:
-        print("No secrets stored. Add one with: sshjumper secret add NAME")
+        print("No secrets stored. Add one with: sshjumper --secret add NAME")
         return 0
     store = vault.store_kind()
     print(ui.paint(f"Secrets in {vault.vault_path()} (key: {store}):", ui.DIM))
@@ -141,7 +142,7 @@ def _import() -> int:
     if paths._env_password_seen:
         print(ui.paint("! SSHJUMPERKEEPASSPASSWORD is set in your environment.", ui.YELLOW))
         if KEEPASS_MASTER_SECRET not in vault.names():
-            print(f"  Store it with: sshjumper secret add {KEEPASS_MASTER_SECRET}")
+            print(f"  Store it with: sshjumper --secret add {KEEPASS_MASTER_SECRET}")
         print("  Then remove it from ~/.bashrc / ~/.profile and open a new shell.")
 
     moved += _report_config_plaintext()
@@ -184,7 +185,7 @@ def _report_config_plaintext() -> int:
         print(ui.paint(f"! Plaintext secrets in {path}:", ui.YELLOW))
         for item in found:
             print(f"  {item}")
-        print("  For each: sshjumper secret add NAME, then replace the value with $$NAME$$")
+        print("  For each: sshjumper --secret add NAME, then replace the value with $$NAME$$")
         print("  (TOTP from KeePass can stay as keepass:<entry>).")
     return len(found)
 

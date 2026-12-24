@@ -427,7 +427,7 @@ prepare_config() {
   fi
 
   if [[ ! -f "${PASSWORD_FILE}" ]]; then
-    run_as_target bash -c "umask 077; printf '# sshjumper secret references - no plaintext here\\n# Store the value with: sshjumper secret add KEEPASS_MASTER\\n# keepass:\\n#   master_password: \$\$KEEPASS_MASTER\$\$\\n' > '${PASSWORD_FILE}'"
+    run_as_target bash -c "umask 077; printf '# sshjumper --secret references - no plaintext here\\n# Store the value with: sshjumper --secret add KEEPASS_MASTER\\n# keepass:\\n#   master_password: \$\$KEEPASS_MASTER\$\$\\n' > '${PASSWORD_FILE}'"
   fi
 
   if [[ "$(id -u)" -eq 0 && -n "${TARGET_USER}" ]]; then

@@ -3,9 +3,9 @@
 Builtin extensions live under ``sshjumper_cli.extensions.builtin``.
 Enable or disable them with::
 
-    sshjumper ext list
-    sshjumper ext enable otp
-    sshjumper ext disable clipboard
+    sshjumper --ext list
+    sshjumper --ext enable otp
+    sshjumper --ext disable clipboard
 
 State file: ``~/.ssh/sshjumper/extensions.yml``
 """

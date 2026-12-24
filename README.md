@@ -17,7 +17,8 @@ Re-engineered from the original Bash implementation into a lightweight Python 3 
 - **Uses only your OpenSSH**: no SSH library of its own, no traffic inspection, no logs.
 - **KeePass integration**: copies the server's password to the clipboard (cleared after 30s).
 - **TOTP auto-fill**: verification codes are generated and typed into ssh's prompt for you.
-- **Encrypted secret store**: `sshjumper secret add NAME`, used in the config as `$$NAME$$`; plaintext secrets are refused.
+- **Encrypted secret store**: `sshjumper --secret add NAME`, used in the config as `$$NAME$$`; plaintext secrets are refused.
+- **Kept connections** (`-M`): reconnect instantly without TOTP for a set time (OpenSSH ControlMaster).
 - **Fast file transfer**: `-u` / `-d` with rsync (resumable, only changed data), scp fallback.
 - **Port forwards, X11, remote commands**, extra OpenSSH options per server or hop.
 - **Server list, menu and connection card** showing the exact route.
@@ -38,7 +39,7 @@ Output from the example config ([configs/sshjconfig.example.yml](configs/sshjcon
 
 ![Transfer](docs/screenshots/transfer.svg)
 
-**Secret store** (`sshjumper secret add` / `list`): values are typed hidden and never shown
+**Secret store** (`sshjumper --secret add` / `list`): values are typed hidden and never shown
 
 ![Secrets](docs/screenshots/secrets.svg)
 
@@ -193,6 +194,9 @@ Legacy aliases `global:` / `hosts:` are still accepted.
 
 A hop may also be a plain string (`hop1: gateway`) meaning `use: gateway`.
 
+
+Server names `secret` and `ext` are reserved for sshjumper's own commands (`sshjumper --secret …`, `sshjumper --ext …`); a server with either name is refused with a hint to rename it.
+
 ## Usage
 
 ```bash
@@ -251,6 +255,30 @@ application server behind a jump host
 ```
 
 `●` is your machine. In the terminal, jump-host arrows are yellow and the target arrow is magenta.
+
+## Keep the connection open (`-M`)
+
+`-M` keeps a server's connections open for a while (OpenSSH ControlMaster), so the next `-M` session opens instantly: no TOTP, KeePass or password prompt. Without `-M` nothing is kept or reused.
+
+```bash
+sshjumper app_server -M          # connect, keep open 10 minutes
+sshjumper app_server -M 30m      # keep open 30 minutes (90s, 10m, 2h; at most 12h)
+sshjumper app_server -M          # within that time: reuses it ("⇄ reused")
+sshjumper app_server -M status   # open or not, per hop (no login; exit code 0 = open)
+sshjumper app_server -M close    # close it now
+```
+
+- **Every hop is kept**, and a jump host's connection is shared by all servers behind it: after one TOTP login on the gateway, `-M` to any other server behind it skips the gateway's TOTP too.
+- `-M close` closes every hop of that server, including a shared jump host, which also ends other servers' `-M` sessions through it.
+- Tunnels opened with `-p` belong to the kept connection and stay open with it.
+- Settings such as `keep_alive` or `ssh_options` apply when the connection opens; after changing them, `-M close` and connect again.
+- `-M` takes the next word only if it is a time, `close` or `status`; for a server actually named `close` or `status`, put the server first (`sshjumper close -M`).
+- Closing the terminal window ends the server's kept connection (OpenSSH runs the jump helper in that terminal); the jump host's connection stays.
+- `-u` / `-d` ignore `-M`: transfers use their own short-lived connection.
+- `-M` cannot be combined with `ControlMaster` / `ControlPath` / `ControlPersist` in `ssh_options`.
+- Sockets are kept in `~/.ssh/sshjumper/sockets` (mode `700`, checked at start), or a private folder under `/tmp` when that path would be too long for a socket.
+
+> While a connection is kept open, any program running as your user on this machine can open sessions on that server without TOTP. Use short times and `-M close` when done.
 
 ## File transfer (`-u` / `-d`)
 
@@ -328,10 +356,10 @@ Notes:
 Passwords and TOTP secrets are never written in plain text. Add them with sshjumper, which keeps them encrypted for this machine only:
 
 ```bash
-sshjumper secret add APP_PASSWORD      # typed hidden, then Enter
-sshjumper secret list             # names only
-sshjumper secret remove APP_PASSWORD
-sshjumper secret import           # move existing plaintext secrets into the store
+sshjumper --secret add APP_PASSWORD      # typed hidden, then Enter
+sshjumper --secret list             # names only
+sshjumper --secret remove APP_PASSWORD
+sshjumper --secret import           # move existing plaintext secrets into the store
 ```
 
 Refer to a secret in `sshjconfig.yml` as `$$NAME$$`. It is looked up in memory when it is needed; the value is never shown.
@@ -349,7 +377,7 @@ app_server:
 
 ## TOTP auto-fill
 
-Hops whose jump server asks for a `Verification code:` can have it typed for you. Set `totp:` on the hop (or its `_hosts` template) and enable the extension once with `sshjumper ext enable otp`.
+Hops whose jump server asks for a `Verification code:` can have it typed for you. Set `totp:` on the hop (or its `_hosts` template) and enable the extension once with `sshjumper --ext enable otp`.
 
 ```yaml
 _hosts:
@@ -358,7 +386,7 @@ _hosts:
     user: ubuntu
     key: bastion.pem
     totp: keepass:gateway   # TOTP stored on that KeePass entry
-    # totp: $$GW_TOTP$$            # or a stored secret: sshjumper secret add GW_TOTP
+    # totp: $$GW_TOTP$$            # or a stored secret: sshjumper --secret add GW_TOTP
 ```
 
 Plaintext TOTP secrets (inline, `env:`, `file:`) are refused.
@@ -443,7 +471,7 @@ install/               # shell rc templates
 sshjumper              # entry point
 sshjumper_cli/         # Python package
   vault.py             # encrypted secret store
-  secret_cmd.py        # sshjumper secret add|list|remove|import
+  secret_cmd.py        # sshjumper --secret add|list|remove|import
   deps.py              # library checks and warnings
   extensions/          # plugin framework + builtin extensions
     builtin/           # passwords, clipboard, keepass, otp, terminal_title
@@ -458,10 +486,10 @@ CHANGELOG.md  SECURITY.md  LICENSE
 Optional features run as **extensions** (enable / disable without changing core code).
 
 ```bash
-sshjumper ext list
-sshjumper ext enable otp
-sshjumper ext disable clipboard
-sshjumper ext path          # shows ~/.ssh/sshjumper/extensions.yml
+sshjumper --ext list
+sshjumper --ext enable otp
+sshjumper --ext disable clipboard
+sshjumper --ext path          # shows ~/.ssh/sshjumper/extensions.yml
 ```
 
 | Extension | Default | Purpose |
@@ -487,7 +515,7 @@ config:
 Store the master password in the encrypted secret store, or leave it out and sshjumper asks for it when needed:
 
 ```bash
-sshjumper secret add KEEPASS_MASTER
+sshjumper --secret add KEEPASS_MASTER
 ```
 
 To use another secret name, point to it from `~/.ssh/sshjumper/passwords.yml` with `keepass: master_password: $$OTHER_NAME$$`. A plaintext master password (in `passwords.yml`, `extensions.yml` or `SSHJUMPERKEEPASSPASSWORD`) is refused.

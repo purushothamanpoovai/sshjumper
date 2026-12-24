@@ -7,6 +7,18 @@ under `[Unreleased]` until it gets its version.
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-24
+
+### Added
+- `-M`: keep a server's connections open and reuse them (OpenSSH ControlMaster, every hop). `-M` (10m) / `-M 30m` (max 12h) opens or reuses, `-M status` shows each hop, `-M close` closes. A reused connection skips KeePass and TOTP; a jump host's connection is shared by the servers behind it. Off unless `-M` is given. Kept connections send keep-alives (15s) so a dropped network cannot hang the next session
+
+### Changed
+- An unknown server name suggests similar ones (`Server not found: prod. Did you mean: app_server, …?`) and no longer prints in quotes
+- **Breaking:** the secret store and extension manager are options now: `sshjumper --secret add|list|remove|import` and `sshjumper --ext list|enable|disable|path` (were `sshjumper secret …` / `sshjumper ext …`). Every server name is usable again, including `secret` and `ext`; both options are listed in `-h`
+
+### Fixed
+- `sshjumper --secret add` ended silently when the prompt was cancelled (Ctrl+C / Ctrl+D) or a replace was declined; it now says nothing was stored
+
 ## [4.0.2] - 2026-12-24
 
 ### Changed

@@ -61,7 +61,7 @@ def require_extension(name: str) -> BaseExtension:
 
     if not is_enabled(ext.name, ext.default_enabled):
         raise RuntimeError(
-            f"Extension '{name}' is disabled. Enable with: sshjumper ext enable {name}"
+            f"Extension '{name}' is disabled. Enable with: sshjumper --ext enable {name}"
         )
     if not ext.is_available():
         raise RuntimeError(

@@ -66,8 +66,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  %(prog)s web01 -u ./app.tar.gz /tmp/  upload (folders are recursive)\n"
             "  %(prog)s web01 -d /var/log/app ./logs download\n"
             "  %(prog)s -l | -g | -e                 list servers / picker / edit config\n"
-            "  %(prog)s ext list                     manage extensions\n"
-            "  %(prog)s secret add APP_PASSWORD           store a secret, use it as $$APP_PASSWORD$$\n"
+            "  %(prog)s --ext list                   manage extensions\n"
+            "  %(prog)s --secret add APP_PASSWORD         store a secret, use it as $$APP_PASSWORD$$\n"
             "\n"
             "Options are read before and right after SERVER; the first other word\n"
             "starts the remote command (web01 -p ls -p runs 'ls -p' with tunnels on)."
@@ -83,6 +83,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     connect.add_argument("-X", "--x11", action="store_true", help="enable X11 forwarding")
     connect.add_argument("-T", "--no-tty", dest="no_tty", action="store_true", help="do not allocate a terminal")
+    connect.add_argument(
+        "-M", "--master", dest="control", nargs="?", const="", default=None,
+        metavar="TIME|close|status",
+        help="keep the connection open and reuse it (ControlMaster, every hop): "
+        "-M (10m), -M 30m (max 12h), -M status, -M close",
+    )
 
     inspect = parser.add_argument_group("Inspect (no login)")
     inspect.add_argument(
@@ -118,6 +124,14 @@ def build_parser() -> argparse.ArgumentParser:
         "-e", "--edit", dest="edit_config", action="store_true",
         help="edit the config in $EDITOR (default vim); refuses if already open",
     )
+    config.add_argument(
+        "--secret", nargs=argparse.REMAINDER, metavar="ACTION",
+        help="encrypted secrets: add NAME | list | remove NAME | import",
+    )
+    config.add_argument(
+        "--ext", nargs=argparse.REMAINDER, metavar="ACTION",
+        help="extensions: list | enable NAME | disable NAME | path",
+    )
 
     general = parser.add_argument_group("General")
     general.add_argument("-q", "--quiet", action="store_true", help="less output")
@@ -145,6 +159,22 @@ def _option_arity(parser: argparse.ArgumentParser) -> dict[str, int]:
         opt: action.nargs if isinstance(action.nargs, int) else (0 if action.nargs == 0 else 1)
         for opt, action in parser._option_string_actions.items()
     }
+
+
+def _control(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, server_name: str | None
+) -> tuple[str, int] | None:
+    if args.control is None:
+        return None
+    if not server_name:
+        parser.error("-M needs a server name, e.g. sshjumper app_server -M")
+    from sshjumper_cli.control import resolve
+
+    try:
+        return resolve(args.control)
+    except ValueError as exc:
+        parser.error(str(exc))
+    return None
 
 
 def _transfer(
@@ -184,6 +214,17 @@ def split_argv(
         token = argv[index]
         if token == "--":
             return own, server, argv[index + 1 :]
+        if token in ("-M", "--master"):
+            # -M takes the next word only if it is a time, close or status;
+            # otherwise that word is the server name (sshjumper -M server).
+            from sshjumper_cli.control import is_control_value
+
+            own.append(token)
+            if index + 1 < len(argv) and is_control_value(argv[index + 1]):
+                own.append(argv[index + 1])
+                index += 1
+            index += 1
+            continue
         if token.startswith("-") and len(token) > 1:
             # Unknown options are left to argparse to reject (a typo must never
             # become a remote command); a command starting with "-" needs "--".
@@ -327,7 +368,13 @@ def cmd_connect(config_path: Path, server_name: str, options: RunOptions) -> int
         print(exc, file=sys.stderr)
         return 1
 
-    return run_connection(server, options)
+    from sshjumper_cli.control import UnsafeSocketDir
+
+    try:
+        return run_connection(server, options)
+    except UnsafeSocketDir as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return 1
 
 
 def _files_are_private(argv: list[str]) -> bool:
@@ -348,6 +395,25 @@ def _files_are_private(argv: list[str]) -> bool:
     return False
 
 
+def _leading_option_index(argv: list[str], flag: str) -> int | None:
+    """Position of ``flag`` if it comes before the server name / ``--``, else None.
+
+    Words after the server name belong to the remote command.
+    """
+    skip_value = False
+    for index, arg in enumerate(argv):
+        if skip_value:
+            skip_value = False
+            continue
+        if arg == flag:
+            return index
+        if arg == "--" or not arg.startswith("-"):
+            return None  # server name or remote command starts here
+        if arg in ("-c", "--config", "-u", "--upload", "-d", "--download"):
+            skip_value = True
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     from sshjumper_cli.paths import take_secret_env
@@ -357,17 +423,19 @@ def main(argv: list[str] | None = None) -> int:
     if not _files_are_private(argv):
         return 1
 
-    # Extension manager: sshjumper ext list|enable|disable|path
-    # Secret store: sshjumper secret add|list|remove|import
-    if argv and argv[0] == "secret":
-        from sshjumper_cli.secret_cmd import cmd_secret
+    # Secret store and extension manager are options, not command words,
+    # so every server name (even "secret" or "ext") stays usable.
+    for flag in ("--secret", "--ext"):
+        index = _leading_option_index(argv, flag)
+        if index is not None:
+            rest = argv[index + 1:]
+            if flag == "--secret":
+                from sshjumper_cli.secret_cmd import cmd_secret
 
-        return cmd_secret(argv[1:])
+                return cmd_secret(rest)
+            from sshjumper_cli.extensions.cli import cmd_ext
 
-    if argv and argv[0] == "ext":
-        from sshjumper_cli.extensions.cli import cmd_ext
-
-        return cmd_ext(argv[1:])
+            return cmd_ext(rest)
 
     parser = build_parser()
 
@@ -390,6 +458,7 @@ def main(argv: list[str] | None = None) -> int:
         remote_command=parse_remote_command(remote_args),
         transfer=_transfer(parser, args, server_name, remote_args),
         port_forward=args.port_forward,
+        control=_control(parser, args, server_name),
     )
 
     if args.edit_config:

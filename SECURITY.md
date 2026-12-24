@@ -13,10 +13,11 @@ It never implements SSH itself and never sits between you and the server.
 | Logging | No log files. Nothing is sent anywhere. |
 | Generated ssh config | Temporary, mode `0600`, deleted after use; contains host names, users and key paths only (no secrets). |
 | Passwords / TOTP | Kept in memory only. A password goes to the clipboard (cleared after 30s if unchanged); a TOTP code goes only to ssh's own prompt, generated at the moment it is asked for. Codes never reach the terminal or a file. |
-| Stored secrets | Passwords, TOTP secrets and the KeePass master password are added with `sshjumper secret add` and kept in `~/.ssh/sshjumper/secrets.vault`, encrypted with AES-256-GCM. The key is held by the desktop keyring when available, otherwise in a private key file bound to this machine's id; a copied vault cannot be opened elsewhere. The config refers to secrets as `$$NAME$$`; plaintext secrets in the config, `passwords.yml`, `extensions.yml` or `SSHJUMPERKEEPASSPASSWORD` are refused. The store protects secrets at rest and on other machines, not against other programs running as the same user. |
+| Stored secrets | Passwords, TOTP secrets and the KeePass master password are added with `sshjumper --secret add` and kept in `~/.ssh/sshjumper/secrets.vault`, encrypted with AES-256-GCM. The key is held by the desktop keyring when available, otherwise in a private key file bound to this machine's id; a copied vault cannot be opened elsewhere. The config refers to secrets as `$$NAME$$`; plaintext secrets in the config, `passwords.yml`, `extensions.yml` or `SSHJUMPERKEEPASSPASSWORD` are refused. The store protects secrets at rest and on other machines, not against other programs running as the same user. |
 | KeePass master password | From the secret store, else a prompt. Passed to `keepassxc-cli` on stdin, never on the command line. A `SSHJUMPERKEEPASSPASSWORD` variable is removed from the environment at start, so no child process inherits it. |
 | Config files | sshjumper refuses to start while `~/.ssh/sshjumper` is not `700` or `sshjconfig.yml`, `extensions.yml`, `passwords.yml`, `secrets.vault` (or a `-c` config) are readable or writable by other users or owned by someone else; it prints the `chmod` to fix it. |
 | Config injection | Hop `host` / `user` / `key` and `ssh_options` values are validated so a value cannot add extra directives to the generated ssh config. |
+| Kept connections (`-M`) | Only with `-M`. OpenSSH ControlMaster sockets in a private `0700` folder (checked at start); at most 12h, `-M close` ends them. While open, programs running as the same user can open sessions on that server without TOTP. |
 | File transfer | rsync only from version 3.4.0 (fixes CVE-2024-12084..12088), else scp. `--safe-links`, files written atomically, nothing deleted on the destination. |
 
 ## Security scans
@@ -43,8 +44,8 @@ A clean scan lowers risk; it does not prove the absence of bugs.
 ## Recommendations for users
 
 - Keep `~/.ssh/sshjumper/` at `700` and its files at `600` (the installer does this).
-- Add secrets only with `sshjumper secret add`; never keep them in `~/.bashrc` or other shell startup files.
-- After upgrading from 3.x, run `sshjumper secret import` once.
+- Add secrets only with `sshjumper --secret add`; never keep them in `~/.bashrc` or other shell startup files.
+- After upgrading from 3.x, run `sshjumper --secret import` once.
 - Keep OpenSSH and rsync up to date. After a system Python upgrade, run `./install-vendor.sh`.
 
 ## Reporting a vulnerability

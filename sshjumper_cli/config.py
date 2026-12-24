@@ -21,6 +21,29 @@ META_GLOBAL_KEYS = ("_global", "global")
 META_HOSTS_KEYS = ("_hosts", "hosts")
 RESERVED_TOP_LEVEL = frozenset({*META_GLOBAL_KEYS, *META_HOSTS_KEYS})
 
+class ServerNotFound(KeyError):
+    """Unknown server; prints without the quotes KeyError adds."""
+
+    def __str__(self) -> str:
+        return str(self.args[0]) if self.args else "Server not found"
+
+
+def _not_found_message(name: str, data: dict[str, Any]) -> str:
+    import difflib
+
+    names = [str(key) for key, value in data.items()
+             if isinstance(value, dict) and str(key) not in RESERVED_TOP_LEVEL]
+    query = name.lower()
+    similar = [n for n in names if query in n.lower()]
+    similar += difflib.get_close_matches(name, names, n=3, cutoff=0.6)
+    similar = list(dict.fromkeys(similar))[:5]
+    message = f"Server not found: {name}"
+    if name in ("secret", "ext"):  # the commands are options since 4.0.3
+        return message + f". To manage {'secrets' if name == 'secret' else 'extensions'} use: sshjumper --{name} ..."
+    if similar:
+        message += f". Did you mean: {', '.join(similar)}?"
+    return message + "  (sshjumper -l lists all servers)"
+
 # Fields that ``_global:`` may set as defaults for every server.
 # Per-server values win when explicitly set (SSH ``Host *`` style).
 GLOBAL_SERVER_FIELDS = frozenset(
@@ -515,7 +538,7 @@ def _totp_source(value: Any, label: str) -> str | None:
         return text
     raise ValueError(
         f"{label}.totp: plaintext TOTP secrets are not allowed; use keepass:<entry>, "
-        "or store it with 'sshjumper secret add NAME' and write $$NAME$$"
+        "or store it with 'sshjumper --secret add NAME' and write $$NAME$$"
     )
 
 
@@ -531,7 +554,7 @@ def _password_refs(value: Any, label: str) -> Any:
             raise ValueError(
                 f"{label}.{'password' if not isinstance(value, dict) else 'password.' + str(name)}: "
                 "plaintext passwords are not allowed; store it with "
-                "'sshjumper secret add NAME' and write $$NAME$$"
+                "'sshjumper --secret add NAME' and write $$NAME$$"
             )
     return value
 
@@ -543,7 +566,7 @@ def load_server(config_path: Path, server_name: str) -> ServerConfig:
         raise KeyError(f"'{server_name}' is a reserved config section, not a server")
 
     if server_name not in data:
-        raise KeyError(f"Server not found: {server_name}")
+        raise ServerNotFound(_not_found_message(server_name, data))
 
     section = data[server_name]
     if not isinstance(section, dict):

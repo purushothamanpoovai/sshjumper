@@ -1,4 +1,4 @@
-"""CLI helpers: sshjumper ext list|enable|disable."""
+"""CLI helpers: sshjumper --ext list|enable|disable."""
 
 from __future__ import annotations
 
@@ -21,12 +21,12 @@ def cmd_ext(argv: list[str]) -> int:
         return _cmd_list()
     if action == "enable":
         if len(argv) < 2:
-            print("Usage: sshjumper ext enable <name>", file=sys.stderr)
+            print("Usage: sshjumper --ext enable <name>", file=sys.stderr)
             return 1
         return _cmd_set(argv[1], True)
     if action == "disable":
         if len(argv) < 2:
-            print("Usage: sshjumper ext disable <name>", file=sys.stderr)
+            print("Usage: sshjumper --ext disable <name>", file=sys.stderr)
             return 1
         return _cmd_set(argv[1], False)
     if action == "path":
@@ -40,13 +40,13 @@ def cmd_ext(argv: list[str]) -> int:
 
 def _print_help() -> None:
     print(
-        "sshjumper ext — manage optional extensions\n"
+        "sshjumper --ext — manage optional extensions\n"
         "\n"
         "Usage:\n"
-        "  sshjumper ext list\n"
-        "  sshjumper ext enable <name>\n"
-        "  sshjumper ext disable <name>\n"
-        "  sshjumper ext path\n"
+        "  sshjumper --ext list\n"
+        "  sshjumper --ext enable <name>\n"
+        "  sshjumper --ext disable <name>\n"
+        "  sshjumper --ext path\n"
         "\n"
         "State file: ~/.ssh/sshjumper/extensions.yml\n"
     )

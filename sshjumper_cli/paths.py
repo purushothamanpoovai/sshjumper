@@ -78,7 +78,7 @@ def keepass_password() -> str | None:
     if _env_password_seen:
         raise vault.VaultError(
             "SSHJUMPERKEEPASSPASSWORD is set: plaintext secrets in the environment are not "
-            f"allowed. Remove it and run: sshjumper secret add {KEEPASS_MASTER_SECRET}"
+            f"allowed. Remove it and run: sshjumper --secret add {KEEPASS_MASTER_SECRET}"
         )
     configured = _password_file_value("keepass", "master_password")
     if configured:
@@ -131,7 +131,8 @@ def insecure_files(config_path: Path | None = None) -> list[str]:
     """Problems with sshjumper's own folder and files (config, extensions, passwords)."""
     from sshjumper_cli.vault import vault_path
 
-    paths = [sshjumper_dir(), default_config_path(), extensions_state_path(), default_password_path(), vault_path()]
+    paths = [sshjumper_dir(), default_config_path(), extensions_state_path(), default_password_path(), vault_path(),
+             sshjumper_dir() / "sockets"]  # -M control sockets (checked only if present)
     if config_path is not None:
         paths.append(config_path)
     problems: list[str] = []

@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sshjumper_cli import ui
 from sshjumper_cli.config import GENERIC_GROUP, Hop, ServerConfig
@@ -44,6 +44,8 @@ class RunOptions:
     port_forward: bool = False
     # ("upload" | "download", source, destination): run scp instead of a session
     transfer: tuple[str, str, str] | None = None
+    # -M: ("open", seconds) | ("close", 0) | ("status", 0); None = no control master
+    control: tuple[str, int] | None = None
 
 
 def _merge_options(server: ServerConfig, options: RunOptions) -> RunOptions:
@@ -55,6 +57,7 @@ def _merge_options(server: ServerConfig, options: RunOptions) -> RunOptions:
             quiet=options.quiet or server.quiet,
             verbose=options.verbose or server.verbose,
             transfer=options.transfer,
+            control=options.control,  # only to say it is ignored
         )
     return RunOptions(
         info=options.info,
@@ -65,6 +68,7 @@ def _merge_options(server: ServerConfig, options: RunOptions) -> RunOptions:
         no_tty=options.no_tty,
         remote_command=options.remote_command or server.remotecommand,
         port_forward=options.port_forward,
+        control=options.control,
     )
 
 
@@ -335,13 +339,105 @@ def _register_cleanup(generated: GeneratedSSHConfig):
     return _cleanup
 
 
+def _control_aliases(server: ServerConfig, generated) -> list[tuple[Hop, str]]:
+    from sshjumper_cli.ssh_config import hop_alias
+
+    return [(hop, hop_alias(server.name, hop)) for hop in server.hops]
+
+
+def _print_control_hint(server: ServerConfig, generated, seconds: int, options: RunOptions) -> None:
+    from sshjumper_cli import control
+    from sshjumper_cli.ssh_config import hop_alias
+
+    if not control.is_open(generated.path, hop_alias(server.name, server.hops[-1])):
+        return
+    tunnel = " · tunnels stay open with it" if options.port_forward else ""
+    print(
+        ui.paint(f"⇄ connection kept open {control.describe(seconds)}{tunnel} · "
+                 f"close: sshjumper {server.name} -M close", ui.DIM),
+        file=sys.stderr,
+    )
+
+
+def run_control_action(server: ServerConfig, action: str) -> int:
+    """``-M status`` / ``-M close``: never logs in, never asks for secrets."""
+    from sshjumper_cli import control
+
+    generated = generate_ssh_config(server, control.DEFAULT_SECONDS)
+    try:
+        hops = _control_aliases(server, generated)
+        print(ui.paint(f"{server.name}", ui.BOLD) + ui.paint("  control master", ui.DIM))
+        final_open = False
+        for index, (hop, alias) in enumerate(reversed(hops) if action == "close" else hops):
+            endpoint = f"{hop.user}@{hop.host}" if hop.user else hop.host
+            label = f"  hop{hop.number}  {endpoint:<34}"
+            if not control.is_open(generated.path, alias):
+                print(label + ui.paint("not open", ui.DIM))
+                continue
+            if hop is server.hops[-1]:
+                final_open = True
+            if action == "status":
+                since = control.opened_at(generated.path, alias)
+                print(label + ui.paint("open", ui.GREEN) + (f" since {since}" if since else ""))
+            else:
+                done = control.close(generated.path, alias)
+                print(label + (ui.paint("closed", ui.GREEN) if done else ui.paint("could not close", ui.RED)))
+        if action == "close" and len(hops) > 1:
+            print(ui.paint("  Jump host connections are shared: -M sessions of other servers through them ended too.", ui.DIM))
+        return 0 if action == "close" or final_open else 1
+    finally:
+        generated.cleanup()
+
+
+def _prepare_control(server: ServerConfig, options: RunOptions) -> tuple[int, ServerConfig, bool] | int:
+    """Seconds to keep masters, the server as extensions should see it, and
+    whether the final hop is reused. Returns an exit code on a conflict."""
+    if not options.control or options.control[0] != "open":
+        return 0, server, False
+    from sshjumper_cli import control
+    from sshjumper_cli.ssh_config import control_conflicts
+
+    clash = control_conflicts(server)
+    if clash:
+        print(
+            ui.paint(f"✗ -M cannot be combined with ssh_options {', '.join(clash)}", ui.RED, ui.BOLD)
+            + "\n  Remove them from sshjconfig.yml or run without -M.",
+            file=sys.stderr,
+        )
+        return 1
+    seconds = options.control[1]
+    probe = generate_ssh_config(server, seconds)
+    try:
+        open_aliases = {alias for _, alias in _control_aliases(server, probe)
+                        if control.is_open(probe.path, alias)}
+    finally:
+        probe.cleanup()
+    from sshjumper_cli.ssh_config import hop_alias
+
+    final_reused = hop_alias(server.name, server.hops[-1]) in open_aliases
+    # Hops reached through an open master never prompt: no TOTP for them.
+    hops = [replace(hop, totp=None) if hop_alias(server.name, hop) in open_aliases else hop
+            for hop in server.hops]
+    return seconds, replace(server, hops=hops), final_reused
+
+
 def run_connection(server: ServerConfig, options: RunOptions) -> int:
     options = _merge_options(server, options)
+    if options.control and options.control[0] in ("close", "status"):
+        return run_control_action(server, options.control[0])
+    if options.control and options.transfer:
+        print(ui.paint("▲ -M is ignored for -u / -d (transfers use their own connection)", ui.YELLOW),
+              file=sys.stderr)
+        options = replace(options, control=None)
+    prepared = _prepare_control(server, options)
+    if isinstance(prepared, int):
+        return prepared
+    control_seconds, ext_server, reused = prepared
     terminal = server.terminal and not options.no_tty
     if options.transfer and options.transfer[0] == "upload" and not Path(options.transfer[1]).exists():
         print(f"Upload source not found: {options.transfer[1]}", file=sys.stderr)
         return 1
-    generated = generate_ssh_config(server)
+    generated = generate_ssh_config(server, control_seconds)
     cmd = [] if options.transfer else build_ssh_command(server, generated, options, terminal)
 
     dry_run = options.info or options.info_detail
@@ -355,12 +451,24 @@ def run_connection(server: ServerConfig, options: RunOptions) -> int:
             _print_rejected_options(generated)
             generated.cleanup()
             return 1
-    ext_ctx = run_pre_connect(server, dry_run=dry_run)
+    if reused and not dry_run:
+        # The master is already logged in: no password, KeePass or TOTP needed.
+        from sshjumper_cli.extensions.base import ExtensionContext
+
+        ext_ctx = ExtensionContext(server=server)
+        ui.mark("⇄", "ok", "reused")
+    else:
+        ext_ctx = run_pre_connect(ext_server, dry_run=dry_run)
     if "SSH_ASKPASS" not in ext_ctx.ssh_env:
         ui.end_line()
 
     if dry_run:
         _print_card(server, options, terminal)
+        if options.control:
+            from sshjumper_cli import control
+
+            state = "open, will be reused" if reused else f"opens on connect, kept {control.describe(control_seconds)}"
+            print(f"\n{ui.paint('control', ui.DIM)}  -M: {state} (every hop)", flush=True)
         if generated.rejected_options:
             print(flush=True)
             _print_rejected_options(generated)
@@ -385,6 +493,8 @@ def run_connection(server: ServerConfig, options: RunOptions) -> int:
             )
         else:
             exit_code = invoke_ssh(cmd, ext_ctx.ssh_env)
+            if control_seconds and not reused:
+                _print_control_hint(server, generated, control_seconds, options)
     finally:
         cleanup()
         run_post_connect(ext_ctx, exit_code)

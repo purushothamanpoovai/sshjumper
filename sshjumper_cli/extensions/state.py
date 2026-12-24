@@ -77,7 +77,7 @@ def save_extension_state(state: dict[str, bool], path: Path | None = None) -> Pa
 
     with state_path.open("w", encoding="utf-8") as handle:
         handle.write("# SSHJumper extension toggles + optional config\n")
-        handle.write("# Managed by: sshjumper ext list|enable|disable\n")
+        handle.write("# Managed by: sshjumper --ext list|enable|disable\n")
         yaml.safe_dump(payload, handle, default_flow_style=False, sort_keys=False)
     return state_path
 

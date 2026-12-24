@@ -1,6 +1,6 @@
 """Encrypted secret store: named secrets, readable only on this machine.
 
-Secrets are added with ``sshjumper secret add NAME`` and referenced from the
+Secrets are added with ``sshjumper --secret add NAME`` and referenced from the
 config as ``$$NAME$$``. They are kept in ``~/.ssh/sshjumper/secrets.vault``,
 encrypted with AES-256-GCM.
 
@@ -253,7 +253,7 @@ def get(name: str) -> str:
     if _CACHE is None:
         _CACHE = _read()[2]
     if name not in _CACHE:
-        raise VaultError(f"secret {name} is not stored; run: sshjumper secret add {name}")
+        raise VaultError(f"secret {name} is not stored; run: sshjumper --secret add {name}")
     return _CACHE[name]
 
 
@@ -289,6 +289,6 @@ def resolve(value: object, field: str) -> str | None:
     if name is None:
         raise VaultError(
             f"{field}: plaintext secrets are not allowed; store it with "
-            f"'sshjumper secret add NAME' and use $$NAME$$ here"
+            f"'sshjumper --secret add NAME' and use $$NAME$$ here"
         )
     return get(name)

@@ -306,8 +306,22 @@ def _hop_block(
     return lines
 
 
-def generate_ssh_config(server: ServerConfig) -> GeneratedSSHConfig:
+def control_conflicts(server: ServerConfig) -> list[str]:
+    """ssh_options that would fight with ``-M`` (ControlMaster/Path/Persist)."""
+    from sshjumper_cli.control import CONTROL_SSH_OPTIONS
+
+    names = list(server.ssh_options) + [name for hop in server.hops for name in hop.ssh_options]
+    return sorted({name for name in names if name.lower() in CONTROL_SSH_OPTIONS})
+
+
+def generate_ssh_config(server: ServerConfig, control_seconds: int = 0) -> GeneratedSSHConfig:
+    """Temporary ssh config; ``control_seconds`` > 0 (``-M``) adds a ControlMaster per hop."""
     blocks: list[str] = []
+    control: list[str] = []
+    if control_seconds:
+        from sshjumper_cli.control import config_lines
+
+        control = [f"    {line}" for line in config_lines(control_seconds)]
     aliases: list[str] = []
     rejected: list[tuple[str, str]] = []
 
@@ -317,6 +331,10 @@ def generate_ssh_config(server: ServerConfig) -> GeneratedSSHConfig:
         proxy = aliases[index - 1] if index > 0 else None
         hop_options = _check_options(hop.ssh_options, rejected)
         blocks.extend(_hop_block(alias, hop, proxy, server.keep_alive, hop_options))
+        # every hop: a jump host's master is shared by its servers
+        own_alive = server.keep_alive or any(
+            name.lower() == "serveraliveinterval" for name in (*server.ssh_options, *hop.ssh_options))
+        blocks.extend(line for line in control if not (own_alive and "ServerAlive" in line))
         blocks.append("")
 
     # ssh_options: per-hop ones sit in that hop's block, which comes first, so

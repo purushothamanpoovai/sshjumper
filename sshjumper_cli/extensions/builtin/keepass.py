@@ -21,6 +21,7 @@ from sshjumper_cli.paths import keepass_database_path, keepass_password
 
 # Cache unlocked DB across servers in one process (TUI session)
 _KP_CACHE: dict[str, object] = {}
+_REPORTED: set[str] = set()
 
 
 def _entry_path_text(item: object) -> str:
@@ -157,8 +158,10 @@ class KeepassExtension(BaseExtension):
                 file_pw = load_extension_config(self.name).get("password")
                 stored = vault.resolve(file_pw, "extensions.yml: keepass.password")
         except vault.VaultError as exc:
-            ui.end_line()
-            print(ui.paint(f"✗ KeePass: {exc}", ui.RED, ui.BOLD), file=sys.stderr, flush=True)
+            if str(exc) not in _REPORTED:  # password and TOTP both ask: say it once
+                _REPORTED.add(str(exc))
+                ui.end_line()
+                print(ui.paint(f"✗ KeePass: {exc}", ui.RED, ui.BOLD), file=sys.stderr, flush=True)
             return None
         if stored is not None:
             return stored

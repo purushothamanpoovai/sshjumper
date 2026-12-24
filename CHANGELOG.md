@@ -7,6 +7,16 @@ under `[Unreleased]` until it gets its version.
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-24
+
+### Fixed
+- A refused or unreadable KeePass master password was reported twice (once for the password, once for TOTP); it is now shown once
+- Creating the machine vault key no longer relies on an `assert` (skipped when Python runs with `-O`)
+
+### Changed
+- README: project layout lists the new modules and docs; the security section mentions the secret store
+- SECURITY.md: scan results updated for 4.0.0 (Bandit, pip-audit: no known vulnerabilities)
+
 ## [4.0.0] - 2026-12-18
 
 ### Added
@@ -261,7 +271,8 @@ Historical Bash implementation (`sshjumper_bkp`). Summarized newest-first.
 
 ---
 
-[Unreleased]: https://github.com/purushothamanpoovai/sshjumper/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/purushothamanpoovai/sshjumper/compare/v4.0.1...HEAD
+[4.0.1]: https://github.com/purushothamanpoovai/sshjumper/compare/v4.0.0...v4.0.1
 [4.0.0]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.5.0...v4.0.0
 [3.5.0]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.3.2...v3.4.0

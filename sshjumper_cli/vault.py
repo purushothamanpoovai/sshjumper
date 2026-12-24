@@ -165,7 +165,8 @@ def _new_key() -> tuple[str, bytes]:
         _keyring_set(key)
         return "keyring", key
     key = _machine_key(create=True)
-    assert key is not None
+    if key is None:
+        raise VaultError(f"cannot create the vault key {key_file_path()}")
     return "machine", key
 
 

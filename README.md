@@ -428,14 +428,19 @@ legacy_box:
 
 ```text
 install.sh             # one-click installer
-install-vendor.sh      # pip install into vendor/
+install-vendor.sh      # builds vendor/ for the local Python
 install/               # shell rc templates
 sshjumper              # entry point
 sshjumper_cli/         # Python package
+  vault.py             # encrypted secret store
+  secret_cmd.py        # sshjumper secret add|list|remove|import
+  deps.py              # library checks and warnings
   extensions/          # plugin framework + builtin extensions
     builtin/           # passwords, clipboard, keepass, otp, terminal_title
 configs/               # example configuration
+docs/screenshots/      # README screenshots (from the example config)
 vendor/                # Python deps, built per machine (not in git)
+CHANGELOG.md  SECURITY.md  LICENSE
 ```
 
 ## Extensions
@@ -507,7 +512,7 @@ is replaced by structured `hop1`, `hop2`, … sections. See `configs/sshjconfig.
 
 sshjumper refuses to run while its folder (`~/.ssh/sshjumper`, `700`) or files (`sshjconfig.yml`, `extensions.yml`, `passwords.yml`, `secrets.vault`, `600`) are accessible to other users, and prints the `chmod` to fix it.
 
-sshjumper only builds and runs commands for the system OpenSSH client (`ssh`, `scp`) and `rsync`. It has no SSH or network code of its own, never reads or changes your session traffic, writes no logs, and keeps passwords and TOTP codes in memory only.
+sshjumper only builds and runs commands for the system OpenSSH client (`ssh`, `scp`) and `rsync`. It has no SSH or network code of its own, never reads or changes your session traffic, writes no logs, and keeps passwords and TOTP codes in memory only. Stored secrets are encrypted for the current machine ([Secrets](#secrets)); plaintext secrets in config files or the environment are refused.
 
 Every release is scanned with [Bandit](https://github.com/PyCQA/bandit) (code) and [pip-audit](https://github.com/pypa/pip-audit) (known vulnerabilities in bundled libraries). Details, results, how to repeat the scans and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 

@@ -23,9 +23,9 @@ It never implements SSH itself and never sits between you and the server.
 
 Each release is checked with:
 
-| Tool | Checks | Result (v3.4.0, 2026-11-18) |
+| Tool | Checks | Result (v4.0.0, 2026-12-24) |
 |------|--------|-----------------------------|
-| [Bandit](https://github.com/PyCQA/bandit) | Static analysis of `sshjumper_cli/` | No real issues. Reported items are reviewed: `localcommand` uses the shell by design (protected by the config ownership check); the YAML loader is a `SafeLoader` subclass; temp directories are created private (`0700`). |
+| [Bandit](https://github.com/PyCQA/bandit) | Static analysis of `sshjumper_cli/` | No real issues. Reported items are reviewed: `localcommand` uses the shell by design (protected by the config ownership check); the YAML loader is a `SafeLoader` subclass; temp directories are created private (`0700`); `secret-tool`, `ssh`, `rsync` and clipboard tools are run without a shell, with fixed arguments. |
 | [pip-audit](https://github.com/pypa/pip-audit) | Known vulnerabilities (PyPI / OSV advisories) in all vendored libraries | No known vulnerabilities in the 22 bundled packages. |
 | Manual review | Secret handling, process launching, file permissions, temp files, transfer semantics | Findings fixed (see `CHANGELOG.md`, Security sections). |
 

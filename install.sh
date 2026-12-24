@@ -551,6 +551,24 @@ print_done() {
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+# Clipboard tool for KeePass / -k / -o (optional: without one sshjumper shows "no clipboard")
+clipboard_hint() {
+  local tool
+  for tool in wl-copy xclip xsel pbcopy clip.exe; do
+    have_cmd "$tool" && return 0
+  done
+  [[ -x /mnt/c/Windows/System32/clip.exe ]] && return 0   # WSL without Windows PATH
+  echo
+  info "Optional: no clipboard tool found (KeePass passwords and -k / -o need one)"
+  case "${PKG_MGR}" in
+    apt-get) echo "    sudo apt-get install -y wl-clipboard   # Wayland / WSLg; or: xclip for X11" ;;
+    dnf|yum) echo "    sudo ${PKG_MGR} install -y wl-clipboard   # or: xclip" ;;
+    pacman)  echo "    sudo pacman -S wl-clipboard   # or: xclip" ;;
+    zypper)  echo "    sudo zypper install wl-clipboard   # or: xclip" ;;
+    *)       echo "    install wl-clipboard (Wayland) or xclip (X11)" ;;
+  esac
+}
+
 main() {
   header
   detect_platform
@@ -571,6 +589,7 @@ main() {
   prepare_config
   write_sshjumper_rc
   ensure_bashrc_source
+  clipboard_hint
   print_done
 }
 

@@ -59,6 +59,16 @@ terminal allocation, forwarding, and the full connection lifecycle.
 - Python 3.9+
 - OpenSSH client (`ssh`)
 - pip (for installing vendor dependencies)
+- A clipboard tool, for KeePass passwords, `password:` secrets, `-k` and `-o` (optional; without one sshjumper shows `no clipboard`):
+
+| System | Install |
+|--------|---------|
+| Wayland, including WSL2 with WSLg | `sudo apt install wl-clipboard` |
+| X11 | `sudo apt install xclip` (or `xsel`) |
+| WSL without WSLg | nothing: Windows `clip.exe` is used (also when the Windows folders are not on `PATH`) |
+| macOS | nothing: `pbcopy` is built in |
+
+  Copied secrets are cleared after 30 seconds, only if the clipboard still holds them. On WSL with `clip.exe`, the clipboard is read back through Windows PowerShell for this check.
 
 ## Setup (one-click)
 
@@ -318,7 +328,7 @@ Notes:
 Passwords and TOTP secrets are never written in plain text. Add them with sshjumper, which keeps them encrypted for this machine only:
 
 ```bash
-sshjumper secret add APP_PASSWORD      # asked twice, hidden
+sshjumper secret add APP_PASSWORD      # typed hidden, then Enter
 sshjumper secret list             # names only
 sshjumper secret remove APP_PASSWORD
 sshjumper secret import           # move existing plaintext secrets into the store

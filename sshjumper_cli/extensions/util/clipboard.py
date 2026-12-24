@@ -32,6 +32,30 @@ def _run(
         return None
 
 
+_WSL_CLIP = "/mnt/c/Windows/System32/clip.exe"
+
+
+def _clip_exe() -> str | None:
+    """Windows clip.exe; on WSL also when the Windows folders are not on PATH."""
+    found = shutil.which("clip.exe")
+    if found:
+        return found
+    if os.path.isfile(_WSL_CLIP) and os.access(_WSL_CLIP, os.X_OK):
+        return _WSL_CLIP
+    return None
+
+
+_WSL_POWERSHELL = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+
+
+def _wsl_read_command() -> list[str] | None:
+    """Read the Windows clipboard from WSL (pairs with clip.exe for clear-after-30s)."""
+    exe = shutil.which("powershell.exe") or (_WSL_POWERSHELL if os.path.isfile(_WSL_POWERSHELL) else None)
+    if exe is None or _clip_exe() is None:
+        return None
+    return [exe, "-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"]
+
+
 def _display_ready() -> bool:
     """True when an X11/Wayland session looks available for clipboard tools."""
     return bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
@@ -52,11 +76,15 @@ def _read_clipboard() -> str | None:
         readers.append(["xsel", "--clipboard", "--output"])
     if shutil.which("pbpaste"):
         readers.append(["pbpaste"])
+    wsl = _wsl_read_command()
+    if wsl:
+        readers.append(wsl)
 
     for cmd in readers:
-        completed = _run(cmd, timeout=_READ_TIMEOUT_SEC)
+        completed = _run(cmd, timeout=8.0 if cmd is wsl else _READ_TIMEOUT_SEC)  # PowerShell starts slowly
         if completed is not None and completed.returncode == 0:
-            return completed.stdout.decode("utf-8", errors="replace")
+            text = completed.stdout.decode("utf-8", errors="replace")
+            return text[:-2] if cmd is wsl and text.endswith("\r\n") else text
     return None
 
 
@@ -138,8 +166,9 @@ def _write_native(text: str) -> bool:
         if _write_pipe_tool(["pbcopy"], text, verify=True):
             wrote_verified = True
 
-    if not wrote_verified and shutil.which("clip.exe"):
-        if _write_pipe_tool(["clip.exe"], text, verify=False):
+    clip = None if wrote_verified else _clip_exe()
+    if clip:
+        if _write_pipe_tool([clip], text, verify=False):
             wrote_unverified = True
 
     if wrote_verified:
@@ -214,4 +243,4 @@ _CLIPBOARD_TOOLS = ("wl-copy", "xclip", "xsel", "pbcopy", "clip.exe")
 
 def clipboard_backend_available() -> bool:
     """True when a clipboard binary exists (may still need DISPLAY/Wayland)."""
-    return any(shutil.which(name) for name in _CLIPBOARD_TOOLS)
+    return any(shutil.which(name) for name in _CLIPBOARD_TOOLS) or _clip_exe() is not None

@@ -7,6 +7,15 @@ under `[Unreleased]` until it gets its version.
 
 ## [Unreleased]
 
+## [4.0.2] - 2026-12-24
+
+### Changed
+- `sshjumper secret add` asks for the value once (hidden) instead of twice
+- The installer suggests a clipboard tool (`wl-clipboard` / `xclip`) when none is installed; README lists what to install per system
+
+### Fixed
+- WSL: "no clipboard" when the Windows folders are not on `PATH`. sshjumper now uses `clip.exe` from its Windows location, and reads the clipboard back through PowerShell so copied secrets are still cleared after 30 seconds
+
 ## [4.0.1] - 2026-12-24
 
 ### Fixed
@@ -271,7 +280,8 @@ Historical Bash implementation (`sshjumper_bkp`). Summarized newest-first.
 
 ---
 
-[Unreleased]: https://github.com/purushothamanpoovai/sshjumper/compare/v4.0.1...HEAD
+[Unreleased]: https://github.com/purushothamanpoovai/sshjumper/compare/v4.0.2...HEAD
+[4.0.2]: https://github.com/purushothamanpoovai/sshjumper/compare/v4.0.1...v4.0.2
 [4.0.1]: https://github.com/purushothamanpoovai/sshjumper/compare/v4.0.0...v4.0.1
 [4.0.0]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.5.0...v4.0.0
 [3.5.0]: https://github.com/purushothamanpoovai/sshjumper/compare/v3.4.0...v3.5.0

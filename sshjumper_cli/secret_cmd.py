@@ -16,7 +16,7 @@ from sshjumper_cli.paths import (
     extensions_state_path,
 )
 
-USAGE = """usage: sshjumper secret add NAME       store a secret (asked twice, hidden)
+USAGE = """usage: sshjumper secret add NAME       store a secret (typed hidden)
        sshjumper secret list           show stored secret names (never values)
        sshjumper secret remove NAME    delete a secret
        sshjumper secret import         move plaintext secrets into the store
@@ -41,17 +41,14 @@ def _ask(name: str) -> str | None:
         _error("a terminal is needed to type the secret")
         return None
     try:
-        first = getpass.getpass(f"Value for {name}: ")
-        if not first:
-            _error("empty value, nothing stored")
-            return None
-        if getpass.getpass(f"Repeat {name}: ") != first:
-            _error("the two values differ, nothing stored")
-            return None
+        value = getpass.getpass(f"Value for {name}: ")
     except (EOFError, KeyboardInterrupt):
         print(file=sys.stderr)
         return None
-    return first
+    if not value:
+        _error("empty value, nothing stored")
+        return None
+    return value
 
 
 def _add(name: str) -> int:

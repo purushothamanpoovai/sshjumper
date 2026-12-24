@@ -520,7 +520,20 @@ sshjumper --secret add KEEPASS_MASTER
 
 To use another secret name, point to it from `~/.ssh/sshjumper/passwords.yml` with `keepass: master_password: $$OTHER_NAME$$`. A plaintext master password (in `passwords.yml`, `extensions.yml` or `SSHJUMPERKEEPASSPASSWORD`) is refused.
 
-On connect, KeePass looks up an entry named like the server (`app_server`, …) and clipboard copies that password. Override entry name per server with `keepass_entry: Other Title` in sshjconfig.
+On connect, KeePass looks up an entry named like the server (`app_server`, …) and copies that password to the clipboard. An exact title (or last path part) wins. A partial match is used only when it is the only one: if several entries match, nothing is copied and sshjumper warns:
+
+```text
+⚠ KeePass: 2 entries match 'db'; none copied. Set keepass_entry: <exact title> on the server.
+```
+
+Set the entry per server in `sshjconfig.yml` to pick it exactly:
+
+```yaml
+app_server:
+  keepass_entry: App Server login   # exact KeePass title
+  hop1: gateway                     # template, as above
+  hop2: {host: 10.0.1.20, user: ubuntu}
+```
 
 State file: `~/.ssh/sshjumper/extensions.yml`. New builtins can be added under `sshjumper_cli/extensions/builtin/` and registered in `builtin/__init__.py`.
 

@@ -261,11 +261,11 @@ application server behind a jump host
 `-M` keeps a server's connections open for a while (OpenSSH ControlMaster), so the next `-M` session opens instantly: no TOTP, KeePass or password prompt. Without `-M` nothing is kept or reused.
 
 ```bash
-sshjumper app_server -M          # connect, keep open 10 minutes
-sshjumper app_server -M 30m      # keep open 30 minutes (90s, 10m, 2h; at most 12h)
-sshjumper app_server -M          # within that time: reuses it ("⇄ reused")
-sshjumper app_server -M status   # open or not, per hop (no login; exit code 0 = open)
-sshjumper app_server -M close    # close it now
+sshjumper app_server -M           # connect, keep open 10 minutes
+sshjumper app_server -M 30m       # keep open 30 minutes (90s, 10m, 2h; at most 12h)
+sshjumper app_server -M           # within that time: reuses it ("⇄ reused")
+sshjumper app_server -M status    # open or not, per hop (no login; exit code 0 = open)
+sshjumper app_server -M close     # close it now
 ```
 
 - **Every hop is kept**, and a jump host's connection is shared by all servers behind it: after one TOTP login on the gateway, `-M` to any other server behind it skips the gateway's TOTP too.
@@ -307,7 +307,7 @@ tunnel_demo:
   hop1: gateway
   hop2:
     host: 10.0.1.30
-    user: ubuntu
+    user: user
     port_forward: 8081:80      # hop level: localhost:8081 -> this hop:80
 ```
 
@@ -385,7 +385,7 @@ _hosts:
     host: 203.0.113.10
     user: ubuntu
     key: bastion.pem
-    totp: keepass:gateway   # TOTP stored on that KeePass entry
+    totp: keepass:gateway          # TOTP stored on that KeePass entry
     # totp: $$GW_TOTP$$            # or a stored secret: sshjumper --secret add GW_TOTP
 ```
 
@@ -532,7 +532,7 @@ Set the entry per server in `sshjconfig.yml` to pick it exactly:
 app_server:
   keepass_entry: App Server login   # exact KeePass title
   hop1: gateway                     # template, as above
-  hop2: {host: 10.0.1.20, user: ubuntu}
+  hop2: {host: 10.0.1.20, user: user}
 ```
 
 State file: `~/.ssh/sshjumper/extensions.yml`. New builtins can be added under `sshjumper_cli/extensions/builtin/` and registered in `builtin/__init__.py`.

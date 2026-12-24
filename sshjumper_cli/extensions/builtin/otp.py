@@ -2,7 +2,7 @@
 
 Hops opt in with ``totp:`` (on the hop or its ``_hosts`` template)::
 
-    totp: keepass:gateway     # TOTP stored on that KeePass entry
+    totp: keepass:gateway            # TOTP stored on that KeePass entry
     totp: env:GW_TOTP_SECRET         # base32 secret / otpauth URI in an env var
     totp: file:~/.ssh/sshjumper/totp/gw.key   # file must be chmod 600
     totp: JBSWY3DPEHPK3PXP           # inline base32 (or otpauth://totp/...)

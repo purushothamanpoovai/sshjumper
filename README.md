@@ -344,7 +344,7 @@ Notes:
 - Write it with a space after the key: `port_forward: 8080:80`. The form `port_forward:8080:80` is not valid YAML.
 - Local ports must be unique across the server's `port_forward` entries.
 - The ProxyJump connection needs no ports opened on intermediate hosts. Traffic goes through the SSH chain.
-- A forward to an *intermediate* hop is sent from the final host to that hop's `host` address, so the final host must be able to reach it. The nested copy/paste chain from `-i` relays the same local port through each hop instead (`ssh -L 3000:localhost:8080 jump 'ssh -L 3000:localhost:3306 db'`).
+- A forward to an *intermediate* hop is sent from the final host to that hop's `host` address, so the final host must be able to reach it. The nested copy/paste chain from `-i` relays the same local port through each hop instead (`ssh -L 8080:localhost:8080 jump 'ssh -L 8080:localhost:80 target'`).
 - Tunnels bind to `127.0.0.1` only (OpenSSH default).
 - Jump hosts do **not** need their own `port_forward` to reach a port on the final host. They only relay the encrypted SSH connection. Use a hop-level `port_forward` only for a service running on that hop itself.
 - If the connection fails (for example `connect to host ... port 22: Connection refused`), the tunnel was never created. Fix plain SSH first (VPN, `nc -vz <jump> 22`, security groups): if `sshjumper server` works, `sshjumper -p server` will too.

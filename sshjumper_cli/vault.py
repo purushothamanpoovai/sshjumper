@@ -161,8 +161,12 @@ def _load_key(store: str) -> bytes:
 
 def _new_key() -> tuple[str, bytes]:
     if _keyring_ready():
-        key = secrets.token_bytes(32)
-        _keyring_set(key)
+        # The keyring entry is not tied to one vault file: reuse a key that is
+        # already there, or another vault using it could no longer be opened.
+        key = _keyring_get()
+        if key is None or len(key) != 32:
+            key = secrets.token_bytes(32)
+            _keyring_set(key)
         return "keyring", key
     key = _machine_key(create=True)
     if key is None:

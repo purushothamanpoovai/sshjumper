@@ -292,7 +292,7 @@ def _hop_block(
     if hop.port:
         lines.append(f"    Port {hop.port}")
     if hop.resolved_key:
-        lines.append(f"    IdentityFile {hop.resolved_key}")
+        lines.append(f"    IdentityFile {config_path_value(hop.resolved_key)}")
     if proxy_jump:
         lines.append(f"    ProxyJump {proxy_jump}")
     # Before keep_alive: within a block the first value wins, so these override.
@@ -304,6 +304,14 @@ def _hop_block(
         lines.append("    ServerAliveCountMax 4")
         lines.append("    TCPKeepAlive yes")
     return lines
+
+
+def config_path_value(path) -> str:
+    """A path as an ssh_config value: quoted when it has spaces (WSL /mnt/c/Users/John Doe)."""
+    text = str(path)
+    if '"' in text:
+        raise ValueError(f"path cannot contain a double quote: {text}")
+    return f'"{text}"' if any(ch.isspace() for ch in text) else text
 
 
 def control_conflicts(server: ServerConfig) -> list[str]:

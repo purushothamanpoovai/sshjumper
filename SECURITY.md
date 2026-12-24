@@ -18,13 +18,13 @@ It never implements SSH itself and never sits between you and the server.
 | Config files | sshjumper refuses to start while `~/.ssh/sshjumper` is not `700` or `sshjconfig.yml`, `extensions.yml`, `passwords.yml`, `secrets.vault` (or a `-c` config) are readable or writable by other users or owned by someone else; it prints the `chmod` to fix it. |
 | Config injection | Hop `host` / `user` / `key` and `ssh_options` values are validated so a value cannot add extra directives to the generated ssh config. |
 | Kept connections (`-M`) | Only with `-M`. OpenSSH ControlMaster sockets in a private `0700` folder (checked at start); at most 12h, `-M close` ends them. While open, programs running as the same user can open sessions on that server without TOTP. |
-| File transfer | rsync only from version 3.4.0 (fixes CVE-2024-12084..12088), else scp. `--safe-links`, files written atomically, nothing deleted on the destination. |
+| File transfer | rsync only from version 3.4.0 (fixes CVE-2024-12084..12088), else scp. Links are copied as the files they point to (like `scp -r`), files written atomically, nothing deleted on the destination. |
 
 ## Security scans
 
 Each release is checked with:
 
-| Tool | Checks | Result (v4.0.0, 2026-12-24) |
+| Tool | Checks | Result (v4.1.1, 2026-12-24) |
 |------|--------|-----------------------------|
 | [Bandit](https://github.com/PyCQA/bandit) | Static analysis of `sshjumper_cli/` | No real issues. Reported items are reviewed: `localcommand` uses the shell by design (protected by the config ownership check); the YAML loader is a `SafeLoader` subclass; temp directories are created private (`0700`); `secret-tool`, `ssh`, `rsync` and clipboard tools are run without a shell, with fixed arguments. |
 | [pip-audit](https://github.com/pypa/pip-audit) | Known vulnerabilities (PyPI / OSV advisories) in all vendored libraries | No known vulnerabilities in the 22 bundled packages. |

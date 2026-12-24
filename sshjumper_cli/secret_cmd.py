@@ -93,19 +93,37 @@ def _remove(name: str) -> int:
 # --- import ------------------------------------------------------------------
 
 
-def _replace_value(path: Path, key: str, ref: str) -> bool:
-    """Swap the plaintext ``key:`` value in a small YAML file for ``ref``."""
+def _replace_value(path: Path, key: str, ref: str, lookup) -> bool:
+    """Swap the plaintext ``key:`` value in a small YAML file for ``ref``.
+
+    Edits the line in place (comments are kept) and writes only if the parsed
+    result has ``ref`` exactly where ``lookup(data)`` reads it.
+    """
+    import yaml
+
     text = path.read_text(encoding="utf-8")
-    pattern = re.compile(rf"^(\s*{re.escape(key)}\s*:\s*).+$", re.MULTILINE)
-    new, count = pattern.subn(lambda m: m.group(1) + ref, text, count=1)
-    if not count:
-        return False
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(new)
-    os.replace(tmp, path)
-    return True
+    pattern = re.compile(rf"^(\s*{re.escape(key)}\s*:\s*)\S.*$", re.MULTILINE)
+    for match in pattern.finditer(text):
+        new = text[:match.start()] + match.group(1) + ref + text[match.end():]
+        try:
+            if lookup(yaml.safe_load(new) or {}) != ref:
+                continue
+        except (yaml.YAMLError, AttributeError, TypeError):
+            continue
+        tmp = path.with_name(path.name + ".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(new)
+        os.replace(tmp, path)
+        return True
+    return False
+
+
+def _swap_or_warn(path: Path, key: str, lookup, where: str) -> None:
+    ref = f"$${KEEPASS_MASTER_SECRET}$$"
+    if not _replace_value(path, key, ref, lookup):
+        print(ui.paint(f"! Stored, but {path} was not changed: set {where} to {ref} by hand "
+                       "(the plaintext is still in the file).", ui.YELLOW))
 
 
 def _store_plain(name: str, value: str, origin: str) -> None:
@@ -124,7 +142,8 @@ def _import() -> int:
         value = (data.get("keepass") or {}).get("master_password") if isinstance(data, dict) else None
         if value and not vault.reference_name(value):
             _store_plain(KEEPASS_MASTER_SECRET, str(value), f"{pw_path} keepass.master_password")
-            _replace_value(pw_path, "master_password", f"$${KEEPASS_MASTER_SECRET}$$")
+            _swap_or_warn(pw_path, "master_password",
+                          lambda d: d["keepass"]["master_password"], "keepass.master_password")
             moved += 1
 
     ext_path = extensions_state_path()
@@ -134,7 +153,8 @@ def _import() -> int:
         if isinstance(value, str) and value and not vault.reference_name(value):
             if KEEPASS_MASTER_SECRET not in vault.names():
                 _store_plain(KEEPASS_MASTER_SECRET, value, f"{ext_path} keepass.password")
-            _replace_value(ext_path, "password", f"$${KEEPASS_MASTER_SECRET}$$")
+            _swap_or_warn(ext_path, "password",
+                          lambda d: d["config"]["keepass"]["password"], "config.keepass.password")
             moved += 1
 
     from sshjumper_cli import paths

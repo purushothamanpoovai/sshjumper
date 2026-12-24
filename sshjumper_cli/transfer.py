@@ -301,7 +301,9 @@ def run_transfer(
         cmd = [
             # No -p: existing folders (e.g. the remote home) keep their permissions;
             # new files get the source mode minus umask, as with scp.
-            "rsync", "-rltz", "--safe-links", "--protect-args", f"--partial-dir={PARTIAL_DIR}",
+            # --copy-links: links are copied as the files they point to, as scp -r
+            # does (sending them as links skipped or dangled symlinked sources).
+            "rsync", "-rtz", "--copy-links", "--protect-args", f"--partial-dir={PARTIAL_DIR}",
             "-e", conn.ssh_command(),
         ]
         if quiet:

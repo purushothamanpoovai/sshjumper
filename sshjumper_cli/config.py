@@ -480,7 +480,11 @@ def extract_hops(
         match = HOP_KEY_RE.match(str(key))
         if not match:
             continue
-        hop_entries.append((int(match.group(1)), value))
+        number = int(match.group(1))
+        if any(seen == number for seen, _ in hop_entries):
+            # hop1 / Hop1 / hop01 would share one ssh alias and connect to the wrong host
+            raise ValueError(f"{server_name}: {key} repeats hop number {number}")
+        hop_entries.append((number, value))
 
     if not hop_entries:
         raise ValueError(f"No hops configured for: {server_name}")

@@ -87,9 +87,11 @@ def socket_dir(create: bool = True) -> Path:
 
 def config_lines(seconds: int) -> list[str]:
     """ssh_config lines for every hop block."""
+    from sshjumper_cli.ssh_config import config_path_value
+
     return [
         "ControlMaster auto",
-        f"ControlPath {socket_dir()}/%C",
+        f"ControlPath {config_path_value(f'{socket_dir()}/%C')}",
         f"ControlPersist {seconds}",
         *_DEAD_LINK_LINES,
     ]

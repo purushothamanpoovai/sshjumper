@@ -21,7 +21,17 @@ from sshjumper_cli.paths import keepass_database_path, keepass_password
 
 # Cache unlocked DB across servers in one process (TUI session)
 _KP_CACHE: dict[str, object] = {}
-_REPORTED: set[str] = set()
+_REPORTED: set = set()
+
+
+def _report_ambiguous(query: str, count: int) -> None:
+    key = ("ambiguous", query)
+    if key in _REPORTED:
+        return
+    _REPORTED.add(key)
+    ui.end_line()
+    print(ui.paint(f"⚠ KeePass: {count} entries match {query!r}; none copied. "
+                   "Set keepass_entry: <exact title> on the server.", ui.YELLOW), file=sys.stderr, flush=True)
 
 
 def _entry_path_text(item: object) -> str:
@@ -192,7 +202,12 @@ class KeepassExtension(BaseExtension):
                         for m in matches
                         if m.rstrip("/").split("/")[-1].lower() == query.lower()
                     ]
-                    chosen = exact[0] if exact else matches[0]
+                    # A loose match is used only when it is the only one: never
+                    # guess between entries (it would copy another server's password).
+                    chosen = exact[0] if len(exact) == 1 else (matches[0] if len(matches) == 1 else None)
+                    if chosen is None:
+                        _report_ambiguous(query, len(exact) or len(matches))
+                        continue
                     secret = self._cli_show_password(db_path, chosen, master)
                     if secret is not None:
                         return secret, chosen
@@ -228,12 +243,15 @@ class KeepassExtension(BaseExtension):
                 if title.lower() == q and item.password:
                     return item.password, title
 
-            for item in entries:
-                title = item.title or ""
-                path = _entry_path_text(item)
-                if q in title.lower() or path.lower().endswith(q) or q in path.lower():
-                    if item.password:
-                        return item.password, title or path
+            with_password = [item for item in entries if item.password]
+            exact = [item for item in with_password
+                     if _entry_path_text(item).lower().rstrip("/").split("/")[-1] == q]
+            loose = exact or [item for item in with_password
+                              if q in (item.title or "").lower() or q in _entry_path_text(item).lower()]
+            if len(loose) == 1:
+                return loose[0].password, loose[0].title or _entry_path_text(loose[0])
+            if len(loose) > 1:
+                _report_ambiguous(query, len(loose))
 
         return None, None
 

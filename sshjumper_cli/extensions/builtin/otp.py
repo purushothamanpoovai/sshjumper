@@ -173,12 +173,30 @@ class _TotpBroker:
             return spec.code(counter)
 
 
+def _peer_uid(conn: socket.socket) -> int | None:
+    """uid of the process on the other end; None where the OS cannot tell.
+
+    Without it the 0700 socket folder and the per-run token still guard access.
+    """
+    if hasattr(socket, "SO_PEERCRED"):  # Linux
+        creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        return struct.unpack("3i", creds)[1]
+    if hasattr(os, "getpeereid"):
+        return os.getpeereid(conn.fileno())[0]
+    local_peercred = getattr(socket, "LOCAL_PEERCRED", None)  # macOS / BSD: struct xucred
+    if local_peercred is not None:
+        try:
+            creds = conn.getsockopt(0, local_peercred, struct.calcsize("2ih16I"))
+            return struct.unpack_from("2i", creds)[1]
+        except OSError:
+            return None
+    return None
+
+
 def _make_handler(broker: _TotpBroker):
     class Handler(socketserver.StreamRequestHandler):
         def handle(self) -> None:
-            creds = self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-            _pid, uid, _gid = struct.unpack("3i", creds)
-            if uid != os.getuid():
+            if _peer_uid(self.request) not in (None, os.getuid()):
                 return
             try:
                 request = json.loads(self.rfile.readline(65536) or b"{}")

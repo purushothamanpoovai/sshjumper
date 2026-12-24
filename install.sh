@@ -412,16 +412,18 @@ prepare_app() {
 # Config directories + example copy
 # ---------------------------------------------------------------------------
 prepare_config() {
-  run_as_target mkdir -p "${CONFIG_DIR}" "${KEYS_DIR}"
+  # sshjumper refuses to run while its folder or config is open to other users
+  run_as_target mkdir -p -m 700 "${CONFIG_DIR}" "${KEYS_DIR}"
+  run_as_target chmod 700 "${CONFIG_DIR}" 2>/dev/null || true
 
   if [[ ! -f "${CONFIG_FILE}" ]]; then
     if [[ -f "${ROOT}/configs/sshjconfig.example.yml" ]]; then
       run_as_target cp "${ROOT}/configs/sshjconfig.example.yml" "${CONFIG_FILE}"
-      ok "Config created  ${CONFIG_FILE}"
     else
       run_as_target touch "${CONFIG_FILE}"
-      ok "Config created  ${CONFIG_FILE}"
     fi
+    run_as_target chmod 600 "${CONFIG_FILE}"
+    ok "Config created  ${CONFIG_FILE}"
   else
     ok "Config ready    ${CONFIG_FILE}"
   fi

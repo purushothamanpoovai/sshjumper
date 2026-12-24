@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +13,8 @@ from sshjumper_cli.paths import check_private_file, extensions_state_path
 
 
 def _ensure_parent(path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.parent.exists():
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path
 
 
@@ -75,10 +78,18 @@ def save_extension_state(state: dict[str, bool], path: Path | None = None) -> Pa
     if isinstance(existing.get("config"), dict) and existing["config"]:
         payload["config"] = existing["config"]
 
-    with state_path.open("w", encoding="utf-8") as handle:
-        handle.write("# SSHJumper extension toggles + optional config\n")
-        handle.write("# Managed by: sshjumper --ext list|enable|disable\n")
-        yaml.safe_dump(payload, handle, default_flow_style=False, sort_keys=False)
+    # Private from the start (0600): it may hold a KeePass path, and sshjumper
+    # refuses to run while it is readable by other users.
+    fd, tmp = tempfile.mkstemp(prefix=".extensions-", dir=state_path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("# SSHJumper extension toggles + optional config\n")
+            handle.write("# Managed by: sshjumper --ext list|enable|disable\n")
+            yaml.safe_dump(payload, handle, default_flow_style=False, sort_keys=False)
+        os.replace(tmp, state_path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     return state_path
 
 

@@ -301,7 +301,7 @@ def _print_transfer_commands(
     print(generated.content.rstrip())
     print("EOF")
     print(
-        f"rsync -rltz --safe-links --protect-args --partial-dir={PARTIAL_DIR} --info=progress2 "
+        f"rsync -rtz --copy-links --protect-args --partial-dir={PARTIAL_DIR} --info=progress2 "
         f"-e 'ssh -F {config_file}' {shlex.quote(src)} {shlex.quote(dst)}"
     )
     print(f"{DIM}# or{RESET}")

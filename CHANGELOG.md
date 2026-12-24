@@ -7,6 +7,20 @@ under `[Unreleased]` until it gets its version.
 
 ## [Unreleased]
 
+## [4.1.1] - 2026-12-24
+
+### Fixed
+- `sshjumper --ext enable` created `extensions.yml` readable by others, after which sshjumper refused to run; it is now created private (`0600`). The installer creates `~/.ssh/sshjumper` as `0700` and `sshjconfig.yml` as `0600`
+- Key paths with spaces (e.g. `/mnt/c/Users/John Doe/...` on WSL) broke the generated ssh config; such paths are quoted now (also the `-M` socket path)
+- TOTP on macOS: the code is answered automatically again instead of failing with an error (peer check without the Linux-only `SO_PEERCRED`)
+- `hop1` together with `Hop1` / `hop01` silently connected to the wrong host; a repeated hop number is now an error
+- File transfer: uploading a symlink (or a folder with links outside it) copied nothing and reported "up to date"; links are now copied as the files they point to, as with `scp -r`
+
+### Security
+- KeePass lookup no longer guesses: a loose match is used only when it is the only one; with several matching entries nothing is copied and a warning names the query (set `keepass_entry:` to the exact title)
+- Creating a second vault (`SSHJUMPERVAULTFILE`) replaced the keyring key of the existing vault, making it unreadable; an existing keyring key is now reused
+- `--secret import` reported a value as moved while the plaintext stayed in the file (inline YAML, or another `password:` key first); the file is changed only when the exact entry is replaced, otherwise it says what to edit by hand
+
 ## [4.1.0] - 2026-12-24
 
 ### Added

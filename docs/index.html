@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSHJumper – multi-hop SSH through jump hosts (ProxyJump CLI)</title>
+<meta name="description" content="SSHJumper is a multi-hop SSH client for servers behind jump hosts and bastion hosts. One command connects through the whole chain with OpenSSH ProxyJump, with TOTP auto-fill, KeePass, encrypted secrets, SSH tunnels and rsync transfers.">
+<meta name="keywords" content="ssh, jump host, bastion host, ProxyJump, multi-hop ssh, ssh client, openssh, ssh tunnel, port forwarding, totp, 2fa, keepass, rsync, scp, linux, wsl, macos">
+<link rel="canonical" href="https://purushothamanpoovai.github.io/sshjumper/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SSHJumper – multi-hop SSH through jump hosts">
+<meta property="og:description" content="One command through bastion chains with OpenSSH ProxyJump: TOTP auto-fill, KeePass, encrypted secrets, tunnels and rsync transfers.">
+<meta property="og:url" content="https://purushothamanpoovai.github.io/sshjumper/">
+<meta property="og:image" content="https://purushothamanpoovai.github.io/sshjumper/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "SSHJumper",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Linux, macOS, Windows (WSL)",
+  "description": "Multi-hop SSH client for servers behind jump hosts and bastion hosts, built on OpenSSH ProxyJump.",
+  "url": "https://purushothamanpoovai.github.io/sshjumper/",
+  "codeRepository": "https://github.com/purushothamanpoovai/sshjumper",
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+}
+</script>
+<style>
+  :root { --bg:#0f141c; --card:#18202b; --fg:#e6ebf0; --dim:#8c96a5; --green:#78c878; --yel:#e6be50; --mag:#d278dc; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { border-top:6px solid var(--green); }
+  main, header > div { max-width:960px; margin:0 auto; padding:0 24px; }
+  h1 { font-size:2.6rem; margin:48px 0 4px; }
+  .lead { color:var(--dim); font-size:1.25rem; margin:0 0 28px; }
+  h2 { margin-top:48px; border-bottom:1px solid #2a3442; padding-bottom:6px; }
+  a { color:var(--green); }
+  code, pre { font-family:"Fira Code",ui-monospace,Menlo,Consolas,monospace; }
+  pre { background:var(--card); padding:16px 20px; border-radius:10px; overflow-x:auto; }
+  p code, li code { background:var(--card); padding:1px 6px; border-radius:5px; }
+  .buttons a { display:inline-block; margin:0 12px 12px 0; padding:10px 18px; border-radius:8px; background:var(--card); border:1px solid #2a3442; text-decoration:none; color:var(--fg); }
+  .buttons a.primary { background:var(--green); color:#0f141c; font-weight:600; border:0; }
+  ul.features { padding-left:20px; }
+  ul.features li { margin:6px 0; }
+  figure { margin:24px 0; }
+  figure img { width:100%; border-radius:10px; background:#000; }
+  figcaption { color:var(--dim); font-size:.95rem; margin-top:6px; }
+  footer { max-width:960px; margin:64px auto 32px; padding:0 24px; color:var(--dim); font-size:.9rem; }
+  .y { color:var(--yel); } .m { color:var(--mag); } .g { color:var(--green); }
+</style>
+</head>
+<body>
+<header><div>
+  <h1>SSHJumper</h1>
+  <p class="lead">Multi-hop SSH through jump hosts and bastion hosts, in one command.</p>
+  <p class="buttons">
+    <a class="primary" href="https://github.com/purushothamanpoovai/sshjumper">View on GitHub</a>
+    <a href="https://github.com/purushothamanpoovai/sshjumper/releases">Releases</a>
+    <a href="https://github.com/purushothamanpoovai/sshjumper#readme">Documentation</a>
+  </p>
+</div></header>
+
+<main>
+<p><strong>SSHJumper</strong> is an SSH client for servers you can only reach through one or more
+<strong>jump hosts (bastion hosts)</strong>. Instead of nested <code>ssh jump1 ssh jump2</code> commands,
+<code>sshjumper app_server</code> connects through the whole chain with <strong>OpenSSH ProxyJump</strong>.
+All private keys stay on your local machine, and the SSH connection itself is made by your installed OpenSSH.</p>
+
+<pre><span class="g">$</span> sshjumper app_server
+● ─▶ <span class="y">bastion</span> (hop1) ─▶ <span class="m">app_server</span> (hop2)</pre>
+
+<h2>Features</h2>
+<ul class="features">
+  <li><strong>One command per server</strong>: follows the full jump-host chain, any number of hops.</li>
+  <li><strong>TOTP / 2FA auto-fill</strong>: verification codes are generated and typed into ssh's prompt for you.</li>
+  <li><strong>KeePass integration</strong>: copies the server's password to the clipboard, cleared after 30 seconds.</li>
+  <li><strong>Encrypted secret store</strong>: <code>sshjumper --secret add NAME</code>, used in the config as <code>$$NAME$$</code>; plaintext secrets are refused.</li>
+  <li><strong>Kept connections</strong> (<code>-M</code>): reconnect instantly for a set time with OpenSSH ControlMaster.</li>
+  <li><strong>SSH tunnels / port forwarding</strong> to the final host or any hop.</li>
+  <li><strong>File transfer</strong> with rsync (resumable, only changed data) or scp, through the same chain.</li>
+  <li><strong>Server list, interactive picker and connection card</strong> showing the exact route.</li>
+  <li>Runs on <strong>Linux, macOS and Windows (WSL)</strong>. MIT licensed.</li>
+</ul>
+
+<h2>Install</h2>
+<pre>git clone https://github.com/purushothamanpoovai/sshjumper.git
+cd sshjumper
+./install.sh
+source ~/.sshjumper.rc</pre>
+<p>Requires Python 3.9+ and the OpenSSH client. Supported installers: Ubuntu/Debian, Fedora/RHEL/Rocky/Alma, openSUSE, Arch.</p>
+
+<h2>Configure</h2>
+<p>Servers are described in <code>~/.ssh/sshjumper/sshjconfig.yml</code>. Jump hosts can be reused as templates:</p>
+<pre>_hosts:
+  gateway:
+    host: bastion.example.com
+    user: ubuntu
+    key: bastion.pem
+
+app_server:
+  description: application server behind a jump host
+  hop1: gateway
+  hop2:
+    host: 10.0.1.20
+    user: user</pre>
+
+<h2>Screenshots</h2>
+<figure><img src="screenshots/list.svg" alt="sshjumper -l: list of configured SSH servers grouped by project and environment" loading="lazy"><figcaption>Server list (<code>sshjumper -l</code>)</figcaption></figure>
+<figure><img src="screenshots/connection-card.svg" alt="sshjumper -i: connection card showing each jump host, key and tunnel" loading="lazy"><figcaption>Connection card (<code>sshjumper -i app_server</code>)</figcaption></figure>
+<figure><img src="screenshots/transfer.svg" alt="sshjumper upload plan through a jump host with rsync" loading="lazy"><figcaption>File transfer plan (<code>sshjumper app_server -i -u ./app /srv/</code>)</figcaption></figure>
+<figure><img src="screenshots/secrets.svg" alt="sshjumper --secret add: storing a password in the encrypted secret store" loading="lazy"><figcaption>Encrypted secret store (<code>sshjumper --secret add</code>)</figcaption></figure>
+
+<h2>How it works</h2>
+<p>SSHJumper reads your YAML config, writes a temporary <code>ssh_config</code> with one <code>Host</code> block per hop
+linked by <code>ProxyJump</code>, and runs the system <code>ssh</code>. Authentication, host keys, forwarding and the
+connection itself are handled entirely by OpenSSH. sshjumper opens no network connections of its own and writes no logs.
+See the <a href="https://github.com/purushothamanpoovai/sshjumper/blob/main/SECURITY.md">security policy</a> for details.</p>
+</main>
+
+<footer>
+  SSHJumper · MIT License · <a href="https://github.com/purushothamanpoovai/sshjumper">github.com/purushothamanpoovai/sshjumper</a>
+</footer>
+</body>
+</html>
